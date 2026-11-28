@@ -11,7 +11,7 @@ import {
 	patchHooks,
 	patchViteConfig
 } from '../dist/init/patch.js';
-import { detectApp, findBlockers } from '../dist/init/detect.js';
+import { detectApp, findBlockers, rootLayoutWrapsAdmin } from '../dist/init/detect.js';
 import { buildPlan } from '../dist/init/plan.js';
 import { aphexConfig, titleFromName } from '../dist/init/templates.js';
 
@@ -273,4 +273,24 @@ test('blockers: Kit 3, Tailwind 3, no TypeScript and an existing admin route', (
 	assert.match(blockers, /Tailwind 3/);
 	assert.match(blockers, /tsconfig\.json/);
 	assert.match(blockers, /src\/routes\/admin already exists/);
+});
+
+test('a root layout that draws a header wraps the admin; a bare one doesn’t', () => {
+	const header = fakeApp(
+		{
+			'src/routes/+layout.svelte':
+				"<script lang=\"ts\">\n\timport '../app.css';\n\timport Header from '$lib/Header.svelte';\n\tlet { children } = $props();\n</script>\n\n<Header />\n{@render children()}\n"
+		},
+		{}
+	);
+	assert.equal(rootLayoutWrapsAdmin(header), true);
+	const bare = fakeApp(
+		{
+			'src/routes/+layout.svelte':
+				'<script lang="ts">\n\tlet { children } = $props();\n</script>\n\n{@render children()}\n'
+		},
+		{}
+	);
+	assert.equal(rootLayoutWrapsAdmin(bare), false);
+	assert.equal(rootLayoutWrapsAdmin(fakeApp({}, {})), false);
 });

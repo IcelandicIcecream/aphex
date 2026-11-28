@@ -18,6 +18,17 @@ It asks which database, storage and email to use, shows every file it will chang
 
 To do it by hand, follow the rest of this guide. It uses SQLite, which needs no setup. [Switching to Postgres](#use-postgres) takes a few extra steps.
 
+**If your root layout draws a header or footer.** SvelteKit applies `src/routes/+layout.svelte` to every route, so the admin at `/admin` would be drawn inside your site, with your styles on it. Move your pages and that layout into a route group, which doesn't change their URLs, and leave the root layout as `{@render children()}`:
+
+```txt
+src/routes/+layout.svelte            {@render children()}, nothing else
+src/routes/(site)/+layout.svelte     your header, footer, styles and tracking
+src/routes/(site)/+page.svelte       your pages, and the rest of them
+src/routes/admin/[...path]/          Aphex, where it is
+```
+
+Fix relative imports in the moved layout, such as `../app.css` becoming `../../app.css`. `pnpm create aphex` tells you when your root layout needs this.
+
 Coming from Sanity? Read [Moving from Sanity](/moving-from-sanity) too: it covers the schemas, the content, the queries and the preview.
 
 ## Before you start

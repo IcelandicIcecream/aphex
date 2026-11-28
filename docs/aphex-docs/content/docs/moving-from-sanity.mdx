@@ -20,7 +20,7 @@ The site keeps working on Sanity until step 4, so you can stop and check at each
 
 Aphex needs SvelteKit 2.49 or newer (not 3), Vite 8, `@sveltejs/vite-plugin-svelte` 7 and Tailwind 4. [Before you start](/add-to-existing-app#before-you-start) has the commands, including the two things that stop Tailwind's upgrade tool partway.
 
-Then add Aphex with `pnpm create aphex` in the app. It merges itself into your `hooks.server.ts`, so Sanity's hooks keep running beside it.
+Then add Aphex with `pnpm create aphex` in the app. If your root layout draws the site's header and footer, move your pages into a route group first, or the admin is drawn inside them: see [Add to an Existing App](/add-to-existing-app). It merges itself into your `hooks.server.ts`, so Sanity's hooks keep running beside it.
 
 ## 2. Port the schemas
 

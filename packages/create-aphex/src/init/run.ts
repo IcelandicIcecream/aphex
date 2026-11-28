@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import pc from 'picocolors';
 import type { InitOptions } from '../options.js';
-import { detectApp, findBlockers, type PackageManager } from './detect.js';
+import { detectApp, findBlockers, rootLayoutWrapsAdmin, type PackageManager } from './detect.js';
 import { buildPlan, type Plan } from './plan.js';
 import type { Database, Email, InitChoices, Storage } from './templates.js';
 
@@ -182,6 +182,21 @@ export async function runInit(cwd: string, options: InitOptions): Promise<void> 
 		p.note(change.instructions, `Add to ${change.path} by hand`);
 	}
 
+	if (rootLayoutWrapsAdmin(cwd)) {
+		p.note(
+			[
+				'src/routes/+layout.svelte draws more than your pages (a header, a footer, your',
+				'styles), and SvelteKit applies it to every route, so the admin at /admin would be',
+				'drawn inside your site. Move your pages and that layout into a route group, which',
+				"doesn't change their URLs, and leave the root layout as {@render children()}:",
+				'',
+				'  src/routes/(site)/+layout.svelte   your layout (fix its ../app.css import to ../../app.css)',
+				'  src/routes/(site)/+page.svelte      and the rest of your pages',
+				'  src/routes/admin/...                stays where it is'
+			].join('\n'),
+			'Your root layout wraps the admin'
+		);
+	}
 	p.note(nextSteps.join('\n'), 'Next steps');
 	p.log.warn(
 		`${pc.bold('AUTH_URL')} in .env is http://localhost:5173. If Vite starts on another port, or once\n` +

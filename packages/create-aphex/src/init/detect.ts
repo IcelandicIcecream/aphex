@@ -167,3 +167,30 @@ export function findBlockers(app: AppInfo): string[] {
 	}
 	return blockers;
 }
+
+/**
+ * True when the app's root layout draws more than its pages: a header, a footer, global
+ * styles. SvelteKit applies it to every route, /admin included, so the admin would be
+ * drawn inside the site. Moving the pages into a route group fixes that.
+ */
+export function rootLayoutWrapsAdmin(cwd: string): boolean {
+	const path = ['src/routes/+layout.svelte']
+		.map((file) => join(cwd, file))
+		.find((file) => existsSync(file));
+	if (!path) return false;
+	const source = readFileSync(path, 'utf8');
+	const script = source.match(/<script[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? '';
+	const imports = [
+		...script.matchAll(
+			/^\s*import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]/gm
+		)
+	];
+	if (imports.length > 0) return true;
+	const markup = source
+		.replace(/<script[^>]*>[\s\S]*?<\/script>/g, '')
+		.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '')
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/\{@render children\??\.?\(\)\}|<slot\s*\/>/g, '')
+		.trim();
+	return markup.length > 0;
+}

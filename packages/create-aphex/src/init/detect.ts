@@ -20,6 +20,9 @@ export interface AppInfo {
 	kitMajor: number | undefined;
 	kitVersion: string | undefined;
 	svelteMajor: number | undefined;
+	/** `vite` and `@sveltejs/vite-plugin-svelte`, which the admin's component styles depend on. */
+	viteMajor: number | undefined;
+	sveltePluginMajor: number | undefined;
 	tailwindMajor: number | undefined;
 	hasTailwindVitePlugin: boolean;
 	typescript: boolean;
@@ -102,6 +105,8 @@ export function detectApp(cwd: string): AppInfo {
 		kitMajor: major(kitVersion),
 		kitVersion,
 		svelteMajor: major(versionOf(cwd, pkg, 'svelte')),
+		viteMajor: major(versionOf(cwd, pkg, 'vite')),
+		sveltePluginMajor: major(versionOf(cwd, pkg, '@sveltejs/vite-plugin-svelte')),
 		tailwindMajor: installed.has('tailwindcss')
 			? major(versionOf(cwd, pkg, 'tailwindcss'))
 			: undefined,
@@ -133,6 +138,16 @@ export function findBlockers(app: AppInfo): string[] {
 	}
 	if (app.svelteMajor !== undefined && app.svelteMajor < 5) {
 		blockers.push('Aphex needs Svelte 5. Upgrade svelte first.');
+	}
+	// Older ones hand the admin's component styles to Tailwind as raw .svelte source, and
+	// the dev server fails with "Maximum call stack size exceeded" on the first page.
+	if (
+		(app.viteMajor !== undefined && app.viteMajor < 8) ||
+		(app.sveltePluginMajor !== undefined && app.sveltePluginMajor < 7)
+	) {
+		blockers.push(
+			`This app uses Vite ${app.viteMajor ?? '?'} and @sveltejs/vite-plugin-svelte ${app.sveltePluginMajor ?? '?'}. Aphex needs Vite 8 and vite-plugin-svelte 7. Upgrade them first: pnpm add -D vite@^8 @sveltejs/vite-plugin-svelte@^7 @sveltejs/kit@^2.70`
+		);
 	}
 	if (app.tailwindMajor !== undefined && app.tailwindMajor < 4) {
 		blockers.push(

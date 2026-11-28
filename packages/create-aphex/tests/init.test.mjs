@@ -233,6 +233,36 @@ test('plan: never overwrites a config or schemas the app already has', () => {
 	assert.ok(!plan.dependencies.includes('graphql@16'));
 });
 
+test('blockers: Vite 7 or vite-plugin-svelte 6, with the command that fixes it', () => {
+	const old = fakeApp(
+		{ 'vite.config.ts': SV_VITE, 'tsconfig.json': '{}' },
+		{
+			devDependencies: {
+				'@sveltejs/kit': '^2.60.1',
+				'@sveltejs/vite-plugin-svelte': '^6.2.4',
+				svelte: '^5.55.0',
+				vite: '^7.3.1'
+			}
+		}
+	);
+	assert.match(
+		findBlockers(detectApp(old)).join('\n'),
+		/Vite 8 and vite-plugin-svelte 7.*pnpm add -D vite@\^8/
+	);
+	const current = fakeApp(
+		{ 'vite.config.ts': SV_VITE, 'tsconfig.json': '{}' },
+		{
+			devDependencies: {
+				'@sveltejs/kit': '^2.70.2',
+				'@sveltejs/vite-plugin-svelte': '^7.0.0',
+				svelte: '^5.55.0',
+				vite: '^8.1.5'
+			}
+		}
+	);
+	assert.ok(!/vite-plugin-svelte/.test(findBlockers(detectApp(current)).join('\n')));
+});
+
 test('blockers: Kit 3, Tailwind 3, no TypeScript and an existing admin route', () => {
 	const dir = fakeApp(
 		{ 'vite.config.ts': SV_VITE, 'src/routes/admin/+page.svelte': '' },

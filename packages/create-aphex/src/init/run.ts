@@ -5,7 +5,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import pc from 'picocolors';
 import type { InitOptions } from '../options.js';
-import { detectApp, findBlockers, rootLayoutWrapsAdmin, type PackageManager } from './detect.js';
+import {
+	addCommand,
+	detectApp,
+	execCommand,
+	findBlockers,
+	findUpgrades,
+	rootLayoutWrapsAdmin,
+	type AppInfo
+} from './detect.js';
 import { buildPlan, type Plan } from './plan.js';
 import type { Database, Email, InitChoices, Storage } from './templates.js';
 
@@ -39,17 +47,6 @@ async function choose<T extends string>(
 	return picked ? picked.value : fallback;
 }
 
-function addCommand(manager: PackageManager, packages: string[], dev: boolean): string[] {
-	const verb = manager === 'npm' ? 'install' : 'add';
-	return [manager, verb, ...(dev ? ['-D'] : []), ...packages];
-}
-
-function execCommand(manager: PackageManager, args: string[]): string[] {
-	if (manager === 'npm') return ['npx', ...args];
-	if (manager === 'bun') return ['bunx', ...args];
-	return [manager, 'exec', ...args];
-}
-
 function run(cwd: string, command: string[]): boolean {
 	const [bin, ...args] = command;
 	const result = spawnSync(bin, args, {
@@ -75,16 +72,62 @@ function describePlan(plan: Plan): string {
 		.join('\n');
 }
 
-export async function runInit(cwd: string, options: InitOptions): Promise<void> {
-	p.intro(pc.bgCyan(pc.black(' create-aphex ')) + pc.dim('  adding Aphex to this app'));
-
+/**
+ * The app, once nothing stands in the way. A blocker that's an upgrade (Vite,
+ * Tailwind 3) is offered as a command to run now; anything else, or a no, stops here
+ * with nothing changed. Never runs an upgrade unasked: not with --yes, and not in a
+ * dry run.
+ */
+async function clearBlockers(cwd: string, options: InitOptions): Promise<AppInfo> {
 	const app = detectApp(cwd);
 	const blockers = findBlockers(app);
-	if (blockers.length > 0) {
-		for (const blocker of blockers) p.log.error(blocker);
+	if (blockers.length === 0) return app;
+
+	const upgrades = findUpgrades(app);
+	const others = blockers.filter((blocker) => !upgrades.some((u) => u.blocker === blocker));
+	for (const blocker of blockers) p.log.error(blocker);
+	const offer = others.length === 0 && !options.yes && !options.dryRun && process.stdin.isTTY;
+	if (!offer) {
+		if (upgrades.length > 0) {
+			p.note(upgrades.map((u) => u.command.join(' ')).join('\n'), 'Upgrade with');
+		}
 		p.outro(pc.red('Nothing was changed.'));
 		process.exit(1);
 	}
+
+	p.note(
+		upgrades
+			.map((u) => [u.command.join(' '), u.note && pc.dim(u.note)].filter(Boolean).join('\n'))
+			.join('\n\n'),
+		'These upgrades clear it'
+	);
+	const go = await p.confirm({ message: 'Run them now?', initialValue: true });
+	if (p.isCancel(go) || !go) cancelled();
+	for (const upgrade of upgrades) {
+		p.log.step(upgrade.command.join(' '));
+		if (!run(cwd, upgrade.command)) {
+			p.log.error(`That didn’t finish. Fix what it says, then run create-aphex again.`);
+			p.outro(pc.red('Stopped after the upgrade; Aphex isn’t added yet.'));
+			process.exit(1);
+		}
+	}
+
+	// What the upgrades left: anything still in the way stops here.
+	const after = detectApp(cwd);
+	const left = findBlockers(after);
+	if (left.length > 0) {
+		for (const blocker of left) p.log.error(blocker);
+		p.outro(pc.red('Upgraded, but Aphex isn’t added yet.'));
+		process.exit(1);
+	}
+	p.log.success('Upgraded. Adding Aphex.');
+	return after;
+}
+
+export async function runInit(cwd: string, options: InitOptions): Promise<void> {
+	p.intro(pc.bgCyan(pc.black(' create-aphex ')) + pc.dim('  adding Aphex to this app'));
+
+	const app = await clearBlockers(cwd, options);
 
 	const choices: InitChoices = {
 		database: await choose<Database>(options.database, options.yes, 'sqlite', 'Which database?', [

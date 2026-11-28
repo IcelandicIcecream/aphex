@@ -11,7 +11,7 @@ import {
 	patchHooks,
 	patchViteConfig
 } from '../dist/init/patch.js';
-import { detectApp, findBlockers, rootLayoutWrapsAdmin } from '../dist/init/detect.js';
+import { detectApp, findBlockers, findUpgrades, rootLayoutWrapsAdmin } from '../dist/init/detect.js';
 import { buildPlan } from '../dist/init/plan.js';
 import { aphexConfig, titleFromName } from '../dist/init/templates.js';
 
@@ -247,7 +247,7 @@ test('blockers: Vite 7 or vite-plugin-svelte 6, with the command that fixes it',
 	);
 	assert.match(
 		findBlockers(detectApp(old)).join('\n'),
-		/Vite 8 and vite-plugin-svelte 7.*pnpm add -D vite@\^8/
+		/Vite 8 and vite-plugin-svelte 7.*(pnpm add|npm install|yarn add|bun add) -D vite@\^8/
 	);
 	const current = fakeApp(
 		{ 'vite.config.ts': SV_VITE, 'tsconfig.json': '{}' },
@@ -261,6 +261,47 @@ test('blockers: Vite 7 or vite-plugin-svelte 6, with the command that fixes it',
 		}
 	);
 	assert.ok(!/vite-plugin-svelte/.test(findBlockers(detectApp(current)).join('\n')));
+});
+
+test('upgrades: Vite and Tailwind 3 are offered as commands, in the app’s package manager', () => {
+	const dir = fakeApp(
+		{ 'vite.config.ts': SV_VITE, 'tsconfig.json': '{}', 'pnpm-lock.yaml': '' },
+		{
+			devDependencies: {
+				'@sveltejs/kit': '^2.49.0',
+				'@sveltejs/vite-plugin-svelte': '^6.0.0',
+				svelte: '^5.0.0',
+				vite: '^7.0.0',
+				tailwindcss: '^3.4.0'
+			}
+		}
+	);
+	const app = detectApp(dir);
+	const upgrades = findUpgrades(app);
+	assert.deepEqual(
+		upgrades.map((u) => u.command.join(' ')),
+		['pnpm add -D vite@^8 @sveltejs/vite-plugin-svelte@^7 @sveltejs/kit@^2.70', 'pnpm exec @tailwindcss/upgrade']
+	);
+	// Every upgrade is one of the blockers, so clearing them clears those.
+	const blockers = findBlockers(app);
+	for (const upgrade of upgrades) assert.ok(blockers.includes(upgrade.blocker));
+	assert.match(upgrades[1].note, /clean git tree/);
+});
+
+test('upgrades: none for an app that’s already current', () => {
+	const dir = fakeApp(
+		{ 'vite.config.ts': SV_VITE, 'tsconfig.json': '{}' },
+		{
+			devDependencies: {
+				'@sveltejs/kit': '^2.70.2',
+				'@sveltejs/vite-plugin-svelte': '^7.0.0',
+				svelte: '^5.0.0',
+				vite: '^8.0.0',
+				tailwindcss: '^4.1.0'
+			}
+		}
+	);
+	assert.deepEqual(findUpgrades(detectApp(dir)), []);
 });
 
 test('blockers: Kit 3, Tailwind 3, no TypeScript and an existing admin route', () => {

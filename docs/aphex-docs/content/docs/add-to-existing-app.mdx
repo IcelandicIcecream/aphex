@@ -33,7 +33,7 @@ Coming from Sanity? Read [Moving from Sanity](/moving-from-sanity) too: it cover
 
 ## Before you start
 
-Aphex needs these versions. `pnpm create aphex` checks them and stops before changing anything if one is too old, with the command that fixes it.
+Aphex needs these versions. `pnpm create aphex` checks them before changing anything. When Vite, `vite-plugin-svelte` or Tailwind is too old, it shows the upgrade commands and offers to run them, then carries on; anything else it can't upgrade for you stops it, with what to change. With `--yes`, or without a terminal, it never upgrades by itself: it prints the commands and stops.
 
 | Package                        | Version                 | Why                                                                                                             |
 | ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------- |

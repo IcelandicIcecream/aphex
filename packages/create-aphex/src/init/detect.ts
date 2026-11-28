@@ -119,6 +119,59 @@ export function detectApp(cwd: string): AppInfo {
 	};
 }
 
+export function addCommand(manager: PackageManager, packages: string[], dev: boolean): string[] {
+	const verb = manager === 'npm' ? 'install' : 'add';
+	return [manager, verb, ...(dev ? ['-D'] : []), ...packages];
+}
+
+export function execCommand(manager: PackageManager, args: string[]): string[] {
+	if (manager === 'npm') return ['npx', ...args];
+	if (manager === 'bun') return ['bunx', ...args];
+	return [manager, 'exec', ...args];
+}
+
+/** A blocker `init` can clear itself, by running a command, when the person says so. */
+export interface Upgrade {
+	/** The blocker it clears, as `findBlockers` words it. */
+	blocker: string;
+	command: string[];
+	/** What to know before running it. */
+	note?: string;
+}
+
+/**
+ * The blockers that are an upgrade the app's own tools can do: Vite and
+ * vite-plugin-svelte, and Tailwind 3 → 4 with Tailwind's upgrade tool. Run in order:
+ * Tailwind's tool reads the installed packages.
+ */
+export function findUpgrades(app: AppInfo): Upgrade[] {
+	const upgrades: Upgrade[] = [];
+	// Older ones hand the admin's component styles to Tailwind as raw .svelte source, and
+	// the dev server fails with "Maximum call stack size exceeded" on the first page.
+	if (
+		(app.viteMajor !== undefined && app.viteMajor < 8) ||
+		(app.sveltePluginMajor !== undefined && app.sveltePluginMajor < 7)
+	) {
+		const command = addCommand(
+			app.packageManager,
+			['vite@^8', '@sveltejs/vite-plugin-svelte@^7', '@sveltejs/kit@^2.70'],
+			true
+		);
+		upgrades.push({
+			blocker: `This app uses Vite ${app.viteMajor ?? '?'} and @sveltejs/vite-plugin-svelte ${app.sveltePluginMajor ?? '?'}. Aphex needs Vite 8 and vite-plugin-svelte 7. Upgrade them first: ${command.join(' ')}`,
+			command
+		});
+	}
+	if (app.tailwindMajor !== undefined && app.tailwindMajor < 4) {
+		upgrades.push({
+			blocker: `This app uses Tailwind ${app.tailwindMajor}. The admin is styled with Tailwind 4, so upgrade Tailwind first.`,
+			command: execCommand(app.packageManager, ['@tailwindcss/upgrade']),
+			note: 'Tailwind’s upgrade tool rewrites your config, CSS and class names. It wants a clean git tree and installed dependencies, and stops on a tailwind.config that imports tailwindcss/defaultTheme (gone in Tailwind 4): write those values out first.'
+		});
+	}
+	return upgrades;
+}
+
 /**
  * Reasons `init` can't go ahead. Each one is something the person has to change first,
  * so they are checked before any question is asked.
@@ -139,21 +192,7 @@ export function findBlockers(app: AppInfo): string[] {
 	if (app.svelteMajor !== undefined && app.svelteMajor < 5) {
 		blockers.push('Aphex needs Svelte 5. Upgrade svelte first.');
 	}
-	// Older ones hand the admin's component styles to Tailwind as raw .svelte source, and
-	// the dev server fails with "Maximum call stack size exceeded" on the first page.
-	if (
-		(app.viteMajor !== undefined && app.viteMajor < 8) ||
-		(app.sveltePluginMajor !== undefined && app.sveltePluginMajor < 7)
-	) {
-		blockers.push(
-			`This app uses Vite ${app.viteMajor ?? '?'} and @sveltejs/vite-plugin-svelte ${app.sveltePluginMajor ?? '?'}. Aphex needs Vite 8 and vite-plugin-svelte 7. Upgrade them first: pnpm add -D vite@^8 @sveltejs/vite-plugin-svelte@^7 @sveltejs/kit@^2.70`
-		);
-	}
-	if (app.tailwindMajor !== undefined && app.tailwindMajor < 4) {
-		blockers.push(
-			`This app uses Tailwind ${app.tailwindMajor}. The admin is styled with Tailwind 4, so upgrade Tailwind first.`
-		);
-	}
+	blockers.push(...findUpgrades(app).map((upgrade) => upgrade.blocker));
 	if (!app.typescript) {
 		blockers.push('Aphex’s setup files are TypeScript, and this app has no tsconfig.json.');
 	}

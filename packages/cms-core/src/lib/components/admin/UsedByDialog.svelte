@@ -3,7 +3,7 @@
 	import { FileText, X } from '@lucide/svelte';
 	import { documents } from '../../api/documents';
 	import { resolvePreviewTitle, resolvePreviewSubtitle } from '../../utils/preview';
-	import { pluralize } from '../../utils/pluralize';
+	import { pluralTitle } from '../../utils/pluralize';
 	import type { SchemaType } from '../../types/schemas';
 
 	/**
@@ -34,7 +34,7 @@
 
 	const schemaOf = (type: string) => schemas.find((s) => s.name === type) ?? null;
 	// "Invoice settings" is already plural.
-	const plural = (label: string) => (/s$/i.test(label) ? label : pluralize(label));
+	const plural = pluralTitle;
 
 	$effect(() => {
 		const id = documentId;

@@ -51,7 +51,7 @@
 	import type { Organization } from '../types/organization';
 	import { getOrderingsForSchema } from '../utils/default-orderings';
 	import { cmsLogger } from '../utils/logger';
-	import { pluralize } from '../utils/pluralize';
+	import { pluralTitle } from '../utils/pluralize';
 	import { hasRequiredCapabilities } from '../schema-utils/required-capabilities';
 	import { toast } from 'svelte-sonner';
 	import { findPermissions, setPermissionsContext } from '../permissions-context.svelte';
@@ -1486,7 +1486,7 @@
 		</button>
 		<span class="text-muted-foreground mx-2">/</span>
 		<span class="min-w-0 truncate text-sm font-medium">
-			{pluralize(
+			{pluralTitle(
 				documentTypes.find((t) => t.name === selectedDocumentType)?.title || selectedDocumentType
 			)}
 		</span>
@@ -1630,7 +1630,7 @@
 															<span class="text-sm"
 																>{docType.singleton
 																	? docType.title
-																	: pluralize(docType.title)}</span
+																	: pluralTitle(docType.title)}</span
 															>
 														</div>
 														<svg
@@ -1693,7 +1693,7 @@
 												<div
 													class="text-foreground -mt-2 text-sm font-medium whitespace-nowrap [writing-mode:vertical-rl]"
 												>
-													{pluralize(
+													{pluralTitle(
 														documentTypes.find((t) => t.name === selectedDocumentType)?.title ||
 															selectedDocumentType
 													)}
@@ -1720,13 +1720,13 @@
 													{/if}
 													<div>
 														<h3 class="text-sm font-medium">
-															{pluralize(currentDocType?.title || selectedDocumentType)}
+															{pluralTitle(currentDocType?.title || selectedDocumentType)}
 														</h3>
 														<p class="text-muted-foreground text-xs">
 															{docTotalDocs}
 															{docTotalDocs === 1
 																? typeLabel(selectedDocumentType).toLowerCase()
-																: pluralize(typeLabel(selectedDocumentType).toLowerCase())}
+																: pluralTitle(typeLabel(selectedDocumentType).toLowerCase())}
 														</p>
 													</div>
 												</div>
@@ -1878,7 +1878,7 @@
 													/>
 													<Input
 														bind:ref={docSearchInputEl}
-														placeholder="Search {pluralize(
+														placeholder="Search {pluralTitle(
 															currentDocType?.title || selectedDocumentType
 														).toLowerCase()}"
 														class="h-8 pl-8 text-sm {docSearchQuery ? 'pr-8' : ''}"
@@ -2023,7 +2023,7 @@
 														</p>
 													{:else}
 														{@const noun = typeLabel(selectedDocumentType).toLowerCase()}
-														<h3 class="mb-2 font-medium">No {pluralize(noun)} yet</h3>
+														<h3 class="mb-2 font-medium">No {pluralTitle(noun)} yet</h3>
 														<p class="text-muted-foreground text-sm">
 															{#if currentDocType?.emptyText}
 																{currentDocType.emptyText}

@@ -22,7 +22,7 @@
 	import { hasRequiredCapabilities } from '../../../schema-utils/required-capabilities';
 	import { findPermissions } from '../../../permissions-context.svelte';
 	import { toast } from 'svelte-sonner';
-	import { pluralize } from '../../../utils/pluralize';
+	import { pluralTitle } from '../../../utils/pluralize';
 	import {
 		resolvePreviewTitle,
 		resolvePreviewSubtitle,
@@ -116,7 +116,7 @@
 	let menuName = '';
 
 	/** "pages", or "pages or posts" for a multi-type reference. */
-	const targetLabel = $derived(targetTypes.map((t) => pluralize(t)).join(' or ') || 'documents');
+	const targetLabel = $derived(targetTypes.map((t) => pluralTitle(t)).join(' or ') || 'documents');
 
 	const selectedSchema = $derived(selectedDocument ? schemaFor(selectedDocument) : null);
 	const TargetIcon = $derived(selectedSchema?.icon ?? null);

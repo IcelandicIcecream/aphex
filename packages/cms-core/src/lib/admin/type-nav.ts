@@ -1,6 +1,6 @@
 import type { SchemaType } from '../types/schemas';
 import type { SidebarNavGroup } from '../types/sidebar';
-import { pluralize } from '../utils/pluralize';
+import { pluralTitle } from '../utils/pluralize';
 import { hasRequiredCapabilities } from '../schema-utils/required-capabilities';
 
 /**
@@ -41,8 +41,7 @@ export function typeNavGroups(
 		const title = schema.title ?? schema.name;
 		groups.get(key)!.items!.push({
 			href: `/admin?docType=${encodeURIComponent(schema.name)}`,
-			// "Invoice settings" is plural already.
-			label: schema.singleton || /s$/i.test(title) ? title : pluralize(title),
+			label: schema.singleton ? title : pluralTitle(title),
 			icon: schema.icon
 		});
 	}

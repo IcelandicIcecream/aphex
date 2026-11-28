@@ -117,6 +117,9 @@ const isEmpty = (value: unknown) => value === undefined || value === null || val
 type Cursor = Pick<Found, 'path' | 'keyPath' | 'place' | 'segments'>;
 const ROOT: Cursor = { path: '', keyPath: '', place: '', segments: [] };
 
+/** What an image or file value holds besides the fields its schema adds. */
+const MEDIA_KEYS = ['asset', 'crop', 'hotspot', 'media'];
+
 function walk(
 	fields: readonly Field[],
 	title: string,
@@ -161,8 +164,14 @@ function walk(
 				const ref = resolveArrayItemTypeRef(field.of, item);
 				if (!ref || ref.type === 'block' || ref.type === 'reference') return;
 				const registered = ref.fields ? undefined : registry.get(ref.type);
-				const itemFields = ref.fields ?? registered?.fields;
-				if (!itemFields) return;
+				const declared = ref.fields ?? registered?.fields;
+				if (!declared) return;
+				// An image or file with fields of its own (alt, a caption) still holds the
+				// image: its asset, crop and hotspot aren't among those fields but are its own.
+				const itemFields =
+					ref.type === 'image' || ref.type === 'file'
+						? [...declared, ...MEDIA_KEYS.map((name) => ({ name, type: 'string' }) as Field)]
+						: declared;
 				const keyed = typeof item._key === 'string' && item._key;
 				walk(
 					itemFields,

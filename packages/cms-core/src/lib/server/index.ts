@@ -129,6 +129,7 @@ export {
 	DocumentValidationError,
 	PublishValidationError,
 	ReferencedDocumentError,
+	UnpublishedReferencesError,
 	PermissionChecker,
 	PermissionError,
 	DocumentLimitError,

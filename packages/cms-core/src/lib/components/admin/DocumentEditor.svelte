@@ -2421,7 +2421,19 @@
 				throw new Error(response.error || 'Failed to publish document');
 			}
 		} catch (err) {
-			if (err instanceof ApiError && err.status === 409) {
+			// The server's own reference check (the one above can be beaten by a change in
+			// another tab): a 409 too, but nothing to reload, only documents to publish first.
+			const unpublishedRefs =
+				err instanceof ApiError &&
+				err.status === 409 &&
+				err.response?.code === 'unpublished_references'
+					? ((err.response?.unpublished ?? []) as Array<{ title: string }>)
+					: null;
+			if (unpublishedRefs) {
+				const names = unpublishedRefs.map((d) => `“${d.title}”`).join(', ');
+				saveError = `Can't publish yet: publish ${names || 'the documents this one uses'} first.`;
+				toast.error(saveError);
+			} else if (err instanceof ApiError && err.status === 409) {
 				toast.error('This document was changed elsewhere. Reload to see the latest version.');
 				saveError =
 					'Conflict: this document was updated by someone else. Reload the page to continue editing.';

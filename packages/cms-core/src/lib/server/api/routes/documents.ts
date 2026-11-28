@@ -3,7 +3,11 @@ import { zValidator } from '@hono/zod-validator';
 import { authToContext } from '../../../local-api/auth-helpers';
 import { PermissionError } from '../../../local-api/permissions';
 import { DocumentLimitError } from '../../../local-api/limits';
-import { DocumentValidationError, PublishValidationError } from '../../../local-api/collection-api';
+import {
+	DocumentValidationError,
+	PublishValidationError,
+	UnpublishedReferencesError
+} from '../../../local-api/collection-api';
 import { cmsLogger } from '../../../utils/logger';
 import {
 	createDocumentRequest,
@@ -254,6 +258,19 @@ export const documentsRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 							issues: error.errors
 						},
 						400
+					);
+				}
+				// Something it references isn't live yet: publish that first. Not a server fault.
+				if (error instanceof UnpublishedReferencesError) {
+					return c.json(
+						{
+							success: false,
+							error: 'Unpublished references',
+							code: 'unpublished_references',
+							message: error.message,
+							unpublished: error.unpublished
+						},
+						409
 					);
 				}
 				if (error instanceof PublishValidationError) {

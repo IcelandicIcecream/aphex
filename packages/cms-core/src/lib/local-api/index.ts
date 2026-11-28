@@ -412,6 +412,7 @@ export {
 	DocumentValidationError,
 	PublishValidationError,
 	ReferencedDocumentError,
+	UnpublishedReferencesError,
 	type DocumentResult,
 	type SingletonCollection
 } from './collection-api';

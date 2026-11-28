@@ -14,6 +14,12 @@ describe('classifySaveError', () => {
 		expect(classifySaveError(new ApiError(409, {}))).toBe('conflict');
 	});
 
+	it('treats unpublished references as refused, not a conflict: nothing to reload', () => {
+		expect(classifySaveError(new ApiError(409, { code: 'unpublished_references' }))).toBe(
+			'rejected'
+		);
+	});
+
 	it('treats a refusal of the content as final until the next edit', () => {
 		for (const status of [400, 401, 403, 404, 413, 422]) {
 			expect(classifySaveError(new ApiError(status, {}))).toBe('rejected');

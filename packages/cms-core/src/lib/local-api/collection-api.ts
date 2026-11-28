@@ -213,6 +213,21 @@ export class ReferencedDocumentError extends Error {
 }
 
 /**
+ * A publish refused because documents it references aren't published: the live
+ * page would point at something the public can't see. Carries those documents so
+ * the caller can name them or publish them first. HTTP answers it with 409.
+ */
+export class UnpublishedReferencesError extends Error {
+	constructor(
+		message: string,
+		readonly unpublished: Array<{ id: string; type: string; title: string }>
+	) {
+		super(message);
+		this.name = 'UnpublishedReferencesError';
+	}
+}
+
+/**
  * Subset of CollectionAPI methods that are valid on a singleton schema.
  * Codegen emits this type for singleton entries in the Collections interface
  * so consumers can't accidentally call list/findByID/create/delete on them.
@@ -1433,8 +1448,9 @@ export class CollectionAPI<T = Document> {
 			}
 			if (unpublished.length > 0) {
 				const names = unpublished.map((d) => `"${d.title}" (${d.type})`).join(', ');
-				throw new Error(
-					`Cannot publish — ${unpublished.length} referenced document(s) are not published: ${names}`
+				throw new UnpublishedReferencesError(
+					`Cannot publish — ${unpublished.length} referenced document(s) are not published: ${names}`,
+					unpublished
 				);
 			}
 		}

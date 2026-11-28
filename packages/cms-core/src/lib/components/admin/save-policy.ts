@@ -15,6 +15,9 @@ export type SaveFailure = 'conflict' | 'rejected' | 'retryable';
 
 export function classifySaveError(error: unknown): SaveFailure {
 	if (error instanceof ApiError) {
+		// A 409 that isn't someone else's save: a publish refused over unpublished references.
+		if (error.status === 409 && error.response?.code === 'unpublished_references')
+			return 'rejected';
 		if (error.status === 409) return 'conflict';
 		if (error.status === 408 || error.status === 429) return 'retryable';
 		if (error.status >= 400 && error.status < 500) return 'rejected';

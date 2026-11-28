@@ -2,7 +2,10 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { authToContext } from '../../../local-api/auth-helpers';
 import { PermissionError } from '../../../local-api/permissions';
-import { PublishValidationError } from '../../../local-api/collection-api';
+import {
+	PublishValidationError,
+	UnpublishedReferencesError
+} from '../../../local-api/collection-api';
 import {
 	SingletonOperationError,
 	DocumentValidationError,
@@ -161,6 +164,19 @@ export const documentsByIdRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 							issues: error.errors
 						},
 						400
+					);
+				}
+				// Something it references isn't live yet: publish that first. Not a server fault.
+				if (error instanceof UnpublishedReferencesError) {
+					return c.json(
+						{
+							success: false,
+							error: 'Unpublished references',
+							code: 'unpublished_references',
+							message: error.message,
+							unpublished: error.unpublished
+						},
+						409
 					);
 				}
 				if (error instanceof PublishValidationError) {

@@ -35,6 +35,7 @@ import {
 	toHonoHandler,
 	type AphexEnv
 } from './server/api/index';
+import { resolveMaxUploadBytes } from './api/limits';
 
 // Singleton instances - created once per application lifecycle
 export interface CMSInstances {
@@ -117,11 +118,17 @@ function checkSchemasDirty(): boolean {
 }
 
 // Factory function to create the default local storage adapter
-function createDefaultStorageAdapter(): StorageAdapter {
-	return createStorageAdapterProvider('local', {
+/**
+ * The local adapter used when the config names none, held to `upload.maxFileSize` like a
+ * configured one (createCMSConfig only reaches an adapter it was given).
+ */
+function createDefaultStorageAdapter(maxFileSize: number): StorageAdapter {
+	const adapter = createStorageAdapterProvider('local', {
 		basePath: './storage/assets', // Private storage - not in static/, not served in production
 		baseUrl: '' // No direct URL - all access through /assets/{id}/{filename}
 	});
+	adapter.setMaxFileSize?.(maxFileSize);
+	return adapter;
 }
 
 let devMode: Promise<boolean> | null = null;
@@ -189,7 +196,9 @@ export function createCMSHook(config: CMSConfigInput): Handle {
 			}
 			const databaseAdapter = currentConfig.database;
 			// Use the storage adapter from config, or create the default local one.
-			const storageAdapter = currentConfig.storage ?? createDefaultStorageAdapter();
+			const storageAdapter =
+				currentConfig.storage ??
+				createDefaultStorageAdapter(resolveMaxUploadBytes({ config: currentConfig }));
 			const emailAdapter = currentConfig.email ?? null;
 			const aiProvider = currentConfig.aiProvider ?? null;
 			const assetService = new AssetServiceClass(

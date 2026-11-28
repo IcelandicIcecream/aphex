@@ -5,6 +5,7 @@
  * `config.plugins` and exposed on the engine so both server and admin consult the
  * same resolved model. Validates duplicate part ids up front — no silent overrides.
  */
+import { expandObjectTypeFields } from '../schema-utils/object-type-fields';
 import type {
 	AdminToolPart,
 	AgentToolPart,
@@ -156,8 +157,12 @@ export function createPartResolver(plugins: CMSPlugin[] = []): PartResolver {
 		plugins,
 		getParts,
 		schemaTypes: () => getParts('aphex/schema').flatMap((p) => p.schemas),
+		// Plugins' transforms first (they may add object types), then core's own: fields
+		// typed with a registered object type become object fields.
 		applySchemaTransforms: (schemas) =>
-			getParts('aphex/schema/transform').reduce((acc, part) => part.transform(acc), schemas),
+			expandObjectTypeFields(
+				getParts('aphex/schema/transform').reduce((acc, part) => part.transform(acc), schemas)
+			),
 		serverRoutes: () => getParts('aphex/server/route'),
 		capabilities: () => {
 			const set = new Set<string>();

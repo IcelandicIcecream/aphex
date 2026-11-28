@@ -7,6 +7,8 @@ import type { CMSPlugin } from './plugins/types';
 import { createPartResolver } from './plugins/resolver';
 import { isFieldRequired } from './field-validation/utils';
 import { toPascalCase } from './utils/string-case';
+import { expandObjectTypeFields, objectTypeOf } from './schema-utils/object-type-fields';
+import { VALID_FIELD_TYPES } from './schema-utils/validator';
 
 interface MapOptions {
 	inArray?: boolean;
@@ -183,6 +185,13 @@ function mapFieldTypeToTS(
 		case 'object': {
 			if (!('fields' in field) || !field.fields) {
 				return 'Record<string, unknown>';
+			}
+			// Written as a registered object type (`type: 'button'`): its interface, not a copy.
+			const named = !inArray ? objectTypeOf(field) : undefined;
+			const namedSchema = named ? schemaMap.get(named) : undefined;
+			if (namedSchema && namedSchema.type === 'object') {
+				const useResolved = resolved && hasReferences(namedSchema, schemaMap);
+				return toPascalCase(namedSchema.name) + (useResolved ? 'Resolved' : '');
 			}
 			// Generate inline interface for object fields. When this object is
 			// itself an array item, prepend `_key?` (added by the editor) and its
@@ -576,6 +585,24 @@ function fieldHasReferences(
  * can't accidentally call list/findByID/create/delete on them at compile
  * time. The runtime is still the same CollectionAPI instance.
  */
+/**
+ * Each object type as a field type, so a schema can write `{ name: 'cta', type: 'button' }`
+ * and have it checked (a typo isn't a field type). Skips a name a field type already has.
+ */
+function generateFieldTypesAugmentation(objectSchemas: SchemaType[]): string {
+	const builtIn = new Set(VALID_FIELD_TYPES);
+	const named = objectSchemas.filter((schema) => !builtIn.has(schema.name));
+	if (named.length === 0) return '';
+	const mappings = named
+		.map((schema) => `    ${schema.name}: ObjectTypeField<${literal(schema.name)}>;`)
+		.join('\n');
+	return `declare module '@aphexcms/cms-core' {
+  interface FieldTypeMap {
+${mappings}
+  }
+}`;
+}
+
 function generateCollectionsAugmentation(documentSchemas: SchemaType[]): string {
 	const mappings = documentSchemas
 		.map((schema) => {
@@ -597,7 +624,10 @@ ${mappings}
 /**
  * Generate complete TypeScript types file with module augmentation
  */
-export function generateTypes(schemas: SchemaType[]): string {
+export function generateTypes(input: SchemaType[]): string {
+	// As the app runs them: fields typed with an object type expanded (and marked, so
+	// they're named below). Already expanded schemas come back the same.
+	const schemas = expandObjectTypeFields(input);
 	// Create schema map for lookups
 	const schemaMap = new Map<string, SchemaType>(schemas.map((s) => [s.name, s]));
 
@@ -637,6 +667,7 @@ export function generateTypes(schemas: SchemaType[]): string {
 	// Generate Collections interface augmentation
 	const hasSingletons = documentSchemas.some((s) => s.singleton);
 	const collectionsAugmentation = generateCollectionsAugmentation(documentSchemas);
+	const fieldTypesAugmentation = generateFieldTypesAugmentation(objectSchemas);
 
 	const resolvedSection = hasResolved
 		? `
@@ -673,13 +704,16 @@ ${objectResolvedInterfaces ? objectResolvedInterfaces + '\n\n' : ''}${documentRe
 
 	const apiImports = hasSingletons ? 'CollectionAPI, SingletonCollection' : 'CollectionAPI';
 	const importNames = [apiImports, ...assetImports].join(', ');
+	const fieldTypeImport = fieldTypesAugmentation
+		? "\nimport type { ObjectTypeField } from '@aphexcms/cms-core';"
+		: '';
 
 	// Build the complete file
 	const output = `/**
  * Generated types for Aphex CMS
  * This file is auto-generated - DO NOT EDIT manually
  */
-import type { ${importNames} } from '@aphexcms/cms-core/server';
+import type { ${importNames} } from '@aphexcms/cms-core/server';${fieldTypeImport}
 
 /**
  * A reference to another document, stored as \`{ _type: 'reference', _ref }\`
@@ -736,7 +770,7 @@ ${documentInterfaces}${resolvedSection}
 // ============================================================================
 
 ${collectionsAugmentation}
-`;
+${fieldTypesAugmentation ? `\n${fieldTypesAugmentation}\n` : ''}`;
 
 	return output;
 }

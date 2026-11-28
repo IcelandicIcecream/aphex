@@ -469,6 +469,11 @@ export interface ObjectField extends BaseField {
 	fields: Field[];
 	/** Sections to lay this object's fields out in. See `Fieldset`. */
 	fieldsets?: Fieldset[];
+	/**
+	 * The registered object type this field was written as (`type: 'button'`). Set
+	 * by core when it expands that field; the type generator names the type from it.
+	 */
+	objectType?: string;
 	options?: {
 		/** Show a toggle that folds the whole object away. */
 		collapsible?: boolean;
@@ -476,6 +481,23 @@ export interface ObjectField extends BaseField {
 		collapsed?: boolean;
 	};
 	initialValue?: Record<string, any> | (() => Record<string, any> | Promise<Record<string, any>>);
+}
+
+/**
+ * A field typed with a registered object type: `{ name: 'cta', type: 'button' }`
+ * where `button` is `{ name: 'button', type: 'object', fields }`. The way an array
+ * item names one (`of: [{ type: 'button' }]`), for a single field. Core expands it
+ * into an object field with the type's fields, and stores it like any object.
+ *
+ * Type-safe once types are generated: `generated-types.ts` adds each object type to
+ * `FieldTypeMap`, so `type: 'button'` checks and a typo doesn't.
+ */
+export interface ObjectTypeField<
+	T extends keyof FieldTypeMap = keyof FieldTypeMap
+> extends BaseField {
+	type: T;
+	options?: ObjectField['options'];
+	initialValue?: ObjectField['initialValue'];
 }
 
 export interface DateField extends BaseField {

@@ -2,6 +2,7 @@ import type { SchemaType, Field } from '../types/schemas';
 import { initialValueProblems } from '../utils/item-initial-value';
 import { cmsLogger } from '../utils/logger';
 import { unknownFieldsets } from './fieldsets';
+import { expandObjectTypeFields } from './object-type-fields';
 
 // Reserved field names that conflict with system properties
 const RESERVED_FIELD_NAMES = [
@@ -50,7 +51,10 @@ export const VALID_FIELD_TYPES: string[] = [...PRIMITIVE_FIELD_TYPES, 'array', '
 /**
  * Validate all schema references to ensure they exist
  */
-export function validateSchemaReferences(schemas: SchemaType[]): void {
+export function validateSchemaReferences(input: SchemaType[]): void {
+	// As the engine uses them: a field typed with an object type, expanded. Already
+	// expanded schemas (the usual case, after the plugin pipeline) come back the same.
+	const schemas = expandObjectTypeFields(input);
 	const schemaNames = new Set(schemas.map((schema) => schema.name));
 	const errors: string[] = [];
 
@@ -71,7 +75,15 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 	const primitiveTypes = PRIMITIVE_FIELD_TYPES;
 	const validFieldTypes = VALID_FIELD_TYPES;
 
-	function validateField(field: Field, parentSchema: string): void {
+	// Object types by name, for a field typed with one that couldn't be expanded.
+	const objectTypeNames = new Set(schemas.filter((s) => s.type === 'object').map((s) => s.name));
+
+	/**
+	 * `ownField`: one of a document's own fields. Only those can clash with the
+	 * document's system properties (`id`, `type`, `status`, …); inside an object, or in
+	 * an object type, a field called `type` or `status` is just data.
+	 */
+	function validateField(field: Field, parentSchema: string, ownField = false): void {
 		// Check that field has a valid type (cast to any to access name property)
 		if (!(field as any).type) {
 			errors.push(
@@ -80,14 +92,19 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 			return; // Skip further validation if type is missing
 		}
 
-		if (!validFieldTypes.includes(field.type)) {
+		if (objectTypeNames.has(field.type)) {
+			// Every other field typed with an object type was expanded before this check.
+			errors.push(
+				`Schema "${parentSchema}" field "${field.name}" is typed "${field.type}", inside "${field.type}" itself. An object type can't contain itself directly: use an array of "${field.type}" for nesting.`
+			);
+		} else if (!validFieldTypes.includes(field.type)) {
 			errors.push(
 				`Schema "${parentSchema}" field "${field.name}" has invalid type "${field.type}". Valid types: ${validFieldTypes.join(', ')}`
 			);
 		}
 
 		// Check for reserved field names
-		if (isReservedFieldName(field.name)) {
+		if (ownField && isReservedFieldName(field.name)) {
 			errors.push(
 				`Schema "${parentSchema}" uses reserved field name "${field.name}". Reserved names: ${RESERVED_FIELD_NAMES.join(', ')}`
 			);
@@ -162,15 +179,6 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 			}
 		}
 
-		// Check object field references (if they reference external types)
-		if (field.type === 'object' && typeof field.fields === 'string') {
-			if (!schemaNames.has(field.fields)) {
-				errors.push(
-					`Schema "${parentSchema}" field "${field.name}" references unknown object type "${field.fields}"`
-				);
-			}
-		}
-
 		// Check reference field targets
 		if (field.type === 'reference' && 'to' in field && field.to) {
 			for (const target of field.to) {
@@ -227,7 +235,7 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 
 		if (schema.fields) {
 			for (const field of schema.fields) {
-				validateField(field, schema.name);
+				validateField(field, schema.name, schema.type === 'document');
 			}
 		}
 

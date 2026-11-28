@@ -2,6 +2,7 @@
 export * from './define-type';
 export * from './cleanup';
 export * from './desugar';
+export * from './object-type-fields';
 export * from './settings';
 export * from './utils';
 export * from './validator';

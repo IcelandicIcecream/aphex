@@ -57,7 +57,34 @@ export function detectMimeType(buffer: Buffer, filename?: string): string | null
 			if (brand === 'avif') return 'image/avif';
 			if (brand === 'heic' || brand === 'heix') return 'image/heic';
 			if (brand.startsWith('mp4') || brand === 'isom') return 'video/mp4';
+			if (brand === 'M4A ' || brand === 'M4B ') return 'audio/mp4';
+			if (brand === 'qt  ') return 'video/quicktime';
 		}
+	}
+
+	// Audio and video. Without these every song or clip is "unknown", stored as
+	// application/octet-stream, and refused by an allow-list that names it.
+	// WAV: RIFF....WAVE
+	if (
+		buffer.length >= 12 &&
+		buffer.subarray(0, 4).toString('latin1') === 'RIFF' &&
+		buffer.subarray(8, 12).toString('latin1') === 'WAVE'
+	) {
+		return 'audio/wav';
+	}
+	const magic = buffer.subarray(0, 4).toString('latin1');
+	if (magic === 'OggS') return 'audio/ogg';
+	if (magic === 'fLaC') return 'audio/flac';
+	// WebM and Matroska: EBML header 1A 45 DF A3
+	if (buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
+		return 'video/webm';
+	}
+	// MP3 with an ID3 tag in front of the audio.
+	if (buffer[0] === 0x49 && buffer[1] === 0x44 && buffer[2] === 0x33) return 'audio/mpeg';
+	// A bare MPEG audio frame: 11 sync bits. Layer bits 00 is AAC in an ADTS stream.
+	const second = buffer[1] ?? 0;
+	if (buffer[0] === 0xff && (second & 0xe0) === 0xe0) {
+		return (second & 0x06) === 0 ? 'audio/aac' : 'audio/mpeg';
 	}
 
 	// Fonts. Without these a font is "unknown", which the upload route stores as

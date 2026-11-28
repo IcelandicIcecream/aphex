@@ -1,3 +1,4 @@
+import { FileRejectedError } from '../../../services/asset-service';
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { isAssetPrivate, resolveFieldPrivacy } from '../../../utils/asset-privacy';
@@ -354,6 +355,9 @@ export const assetsRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 					{ success: false, error: error.message, message: error.message, code: 'limit_reached' },
 					402
 				);
+			}
+			if (error instanceof FileRejectedError) {
+				return c.json({ success: false, error: error.message, message: error.message }, 400);
 			}
 			cmsLogger.error('Asset upload failed:', error);
 			return c.json(

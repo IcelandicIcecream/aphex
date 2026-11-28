@@ -100,6 +100,14 @@ export type { AssetFilters } from '../db/interfaces/asset';
  * Asset service - coordinates storage and database operations
  * Maintains separation of concerns while providing unified asset management
  */
+/** A file refused for what it is (its type, its content): the uploader's to fix, a 400. */
+export class FileRejectedError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'FileRejectedError';
+	}
+}
+
 export class AssetService {
 	/**
 	 * `images` is optional so existing callers (and tests) keep working: without
@@ -124,7 +132,8 @@ export class AssetService {
 		const validation = validateFile(data.buffer, data.originalFilename, data.mimeType, {
 			allowedMimeTypes: this.allowedMimeTypes
 		});
-		if (!validation.valid) throw new Error(validation.error);
+		if (!validation.valid)
+			throw new FileRejectedError(validation.error ?? 'This file can’t be uploaded');
 		await assertStorageLimit(this.storageLimits, organizationId, data.size, this.database);
 		const safeMimeType = validation.detectedMimeType || data.mimeType;
 
@@ -360,7 +369,8 @@ export class AssetService {
 				const validation = validateFile(inspectedBuffer, intent.originalFilename, intent.mimeType, {
 					allowedMimeTypes
 				});
-				if (!validation.valid) throw new Error(validation.error);
+				if (!validation.valid)
+					throw new FileRejectedError(validation.error ?? 'This file can’t be uploaded');
 				detectedMimeType ??= validation.detectedMimeType;
 			}
 

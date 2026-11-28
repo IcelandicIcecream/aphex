@@ -12,7 +12,7 @@ The short version: **your app no longer holds a copy of the admin.** Core serves
 
 - **One route.** `src/routes/admin/[...path]` is the whole admin. An app made from an Aphex 1 template had about 70 route and helper files for it. See [Upgrading to the Embedded Admin](/upgrading-to-embedded-admin).
 - **One client file.** `src/lib/aphex.client.ts` gives the admin your schemas, plugins, auth client, sidebar links and any account page you replace.
-- **Add Aphex to an app you already have.** `pnpm create aphex` run inside a SvelteKit app adds Aphex to it, claiming only `/admin`, `/api`, `/media` and `/mcp`. See [Add to an Existing App](/add-to-existing-app).
+- **Add Aphex to an app you already have.** `pnpm create aphex` run inside a SvelteKit app adds Aphex to it. Aphex takes `/admin`, and answers `/api`, `/media` and `/mcp` wherever your app has no route of its own, so your own API routes keep working. See [Add to an Existing App](/add-to-existing-app).
 - **One config file.** Every adapter can be declared inline in `aphex.config.ts`: `sqliteAdapter()`, `postgresAdapter()`, `aphexAuth()`, `s3Storage()`.
 
 ### Built to be built by AI

@@ -6,6 +6,8 @@ icon: PackagePlus
 
 Aphex runs inside your SvelteKit app rather than beside it. You install a few packages, write one config file, and add two route files that you never need to edit again. Your existing pages and routes keep working.
 
+**The addresses Aphex uses.** The admin is at `/admin`. Aphex also answers `/api`, `/media` and `/mcp`, but only where your app has no route of its own: keep `src/routes/api/orders/+server.ts` and `/api/orders` stays yours, while every other `/api/...` address goes to Aphex. Don't add a route of your own at an address Aphex uses (`/api/documents`, `/api/assets`, `/api/organizations` and the rest of the [HTTP API](/http-api)), or yours answers instead and the admin breaks there.
+
 The quickest way is to run this inside your app:
 
 ```bash

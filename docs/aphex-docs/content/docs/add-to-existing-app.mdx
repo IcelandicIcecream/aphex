@@ -18,10 +18,33 @@ It asks which database, storage and email to use, shows every file it will chang
 
 To do it by hand, follow the rest of this guide. It uses SQLite, which needs no setup. [Switching to Postgres](#use-postgres) takes a few extra steps.
 
-<Callout type="warn" title="SvelteKit 2 only for now">
-	Aphex supports `@sveltejs/kit` 2.49 or newer within version 2. A new `npx sv create` app now gets
-	SvelteKit 3, so check the version in your `package.json` first. Kit 3 support is planned.
-</Callout>
+Coming from Sanity? Read [Moving from Sanity](/moving-from-sanity) too: it covers the schemas, the content, the queries and the preview.
+
+## Before you start
+
+Aphex needs these versions. `pnpm create aphex` checks them and stops before changing anything if one is too old, with the command that fixes it.
+
+| Package                        | Version                 | Why                                                                                                             |
+| ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `@sveltejs/kit`                | 2.49 or newer, within 2 | SvelteKit 3 isn't supported yet. A new `npx sv create` app gets Kit 3, so check yours                           |
+| `svelte`                       | 5                       |                                                                                                                 |
+| `vite`                         | 8                       | With older ones the admin's styles don't load, and the dev server fails with "Maximum call stack size exceeded" |
+| `@sveltejs/vite-plugin-svelte` | 7                       | Same reason. It needs Vite 8                                                                                    |
+| `tailwindcss`                  | 4                       | The admin is styled with Tailwind 4, built by your app's Tailwind                                               |
+| TypeScript                     | a `tsconfig.json`       | Aphex's setup files are TypeScript                                                                              |
+
+**Upgrading Vite and the Svelte plugin:**
+
+```bash
+pnpm add -D vite@^8 @sveltejs/vite-plugin-svelte@^7 @sveltejs/kit@^2.70
+```
+
+**Upgrading Tailwind 3:** use Tailwind's own tool, `npx @tailwindcss/upgrade`, on a clean branch. Two things make it fail partway:
+
+- Run your package manager's install first. The tool reads your Tailwind 3 config through your installed `tailwindcss`.
+- If `tailwind.config.ts` imports `tailwindcss/defaultTheme` (often for `fontFamily.sans`), replace that import with the values it gave you. Tailwind 4 has no such file, and the tool swaps in Tailwind 4 before it reads your config the last time.
+
+It keeps a JavaScript config working by loading it from your CSS with `@config`. If it set up `@tailwindcss/postcss`, remove that once you have `@tailwindcss/vite` (step 1), so your CSS isn't processed twice.
 
 ## 1. Install the packages
 
@@ -225,6 +248,8 @@ export default createCMSConfig({
 ```
 
 To change how they look, pass your own templates: `invitationEmail` in the config, and `email` in `aphexAuth()` for the auth emails.
+
+**Upload size.** Uploads are capped at 10 MB. Raise it with `upload: { maxFileSize: 100 * 1024 * 1024 }` in `aphex.config.ts`, which sets the limit everywhere Aphex checks it. Your host may have its own: `adapter-node` refuses request bodies over `BODY_SIZE_LIMIT` (512 KB unless you set it), and Vercel Functions stop at 4.5 MB, where only [direct uploads](/configuration#direct) get past.
 
 **SQLite migrations.** SQLite updates its tables on boot using `drizzle-kit`, so move it from `devDependencies` to `dependencies`.
 

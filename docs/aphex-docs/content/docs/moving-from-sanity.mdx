@@ -1,0 +1,158 @@
+---
+title: Moving from Sanity
+description: Move a SvelteKit site from Sanity to Aphex. What carries over as it is, what changes in the schemas, how to bring the content across, and what replaces GROQ and Sanity's preview.
+icon: ArrowRightLeft
+---
+
+Aphex takes its schema format from Sanity and stores rich text as Portable Text, so most of a Sanity site moves across as it is. This page is what's different, in the order you'll meet it. It comes from moving a real site (about 40 schema files, 70 documents and 190 images and recordings) to Aphex.
+
+The order that works:
+
+1. [Bring the app up to date](#1-bring-the-app-up-to-date) and add Aphex beside Sanity.
+2. [Port the schemas](#2-port-the-schemas).
+3. [Bring the content across](#3-bring-the-content-across).
+4. [Replace the queries](#4-replace-the-queries), then [the preview](#5-replace-the-preview) and [the site's own writes](#6-the-sites-own-writes).
+5. [Remove Sanity](#7-remove-sanity).
+
+The site keeps working on Sanity until step 4, so you can stop and check at each step.
+
+## 1. Bring the app up to date
+
+Aphex needs SvelteKit 2.49 or newer (not 3), Vite 8, `@sveltejs/vite-plugin-svelte` 7 and Tailwind 4. [Before you start](/add-to-existing-app#before-you-start) has the commands, including the two things that stop Tailwind's upgrade tool partway.
+
+Then add Aphex with `pnpm create aphex` in the app. It merges itself into your `hooks.server.ts`, so Sanity's hooks keep running beside it.
+
+## 2. Port the schemas
+
+Copy the studio's `schemaTypes` folder into `src/lib/schemaTypes` and register it in `aphex.config.ts` and `aphex.client.ts`. Then change what Aphex does differently:
+
+| Sanity                                                                      | Aphex                                                                                                                                     |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineType`, `defineField`, `defineArrayMember` from `sanity`              | `defineType` from `@aphexcms/cms-core`. Fields are plain objects: drop `defineField`, or keep a one-line helper that returns its argument |
+| react-icons                                                                 | `@lucide/svelte` icons                                                                                                                    |
+| `options: { hotspot: true }` on an image                                    | `hotspot: true`                                                                                                                           |
+| `options: { source: 'title' }` on a slug                                    | `source: 'title'`                                                                                                                         |
+| `options: { list: [...] }` on a string                                      | `list: [...]`, and `options: { layout }` if you set one                                                                                   |
+| A field typed with a registered object type, `{ name: 'seo', type: 'seo' }` | `{ name: 'seo', type: 'object', fields: seo.fields }`. A named type still works in an array's `of`                                        |
+| An inline object in an array, `{ type: 'object', name: 'callout', fields }` | `{ type: 'callout', fields }`                                                                                                             |
+| `hidden: ({ parent, document }) => …`                                       | `hidden: ({ siblingData, documentData }) => …`. There's no `value`: read the field from `siblingData`                                     |
+| `Rule.regex(re, { name })`                                                  | `Rule.regex(re, 'name')`                                                                                                                  |
+| `Rule.uri({ scheme: ['https'] })`                                           | `Rule.uri({ scheme: [/^https$/] })`                                                                                                       |
+| A singleton made in the desk structure                                      | `singleton: true` on the document type                                                                                                    |
+| `@sanity/color-input`                                                       | [`@aphexcms/plugin-color-picker`](/plugins), for `type: 'color'`                                                                          |
+| `sanity-plugin-seo`                                                         | [`@aphexcms/plugin-seo`](/plugins)                                                                                                        |
+| A custom input component (React)                                            | A field input in a [plugin](/plugins#add-your-own-field-input), in Svelte                                                                 |
+| Decorator `icon` and `component` in rich text                               | `{ title, value }`. Your site draws the mark                                                                                              |
+
+**Reserved names.** Aphex keeps a document's own columns under these names, so a field, nested ones included, can't use them: `id`, `type`, `status`, `organizationId`, `createdBy`, `updatedBy`, `createdAt`, `updatedAt`, `publishedAt`, `draftData`, `publishedData`, `publishedHash`. `type` and `publishedAt` are common in Sanity schemas. Rename them (`publishedAt` → `publishedOn`, a form field's `type` → `fieldType`), and rename the data the same way when you import it.
+
+**Aphex checks schemas when it starts.** A preview that selects a field the schema doesn't have, which Sanity ignores, stops the app with the type and field named. Fix each one it lists.
+
+**Documents that point at each other.** An artist that references its press kit, and a press kit that references its artist, can't be published while both are drafts, because publishing waits for every referenced document. Make one or both references `weak: true`. See [References](/schemas/reference).
+
+## 3. Bring the content across
+
+Export with Sanity's export API, which needs a read token:
+
+```bash
+curl -H "Authorization: Bearer $SANITY_TOKEN" \
+  "https://$PROJECT_ID.api.sanity.io/v2021-06-07/data/export/production" > documents.ndjson
+```
+
+Each `sanity.imageAsset` and `sanity.fileAsset` in it has a `url`: download those too. Then load it into Aphex through the [HTTP API](/http-api) with an [API key](/api-keys) that can write:
+
+1. **Upload every asset** (`POST /api/assets`), keeping its alt text, and note the new id for each Sanity asset id.
+2. **Create every document** as a draft (`POST /api/documents`) with its references left out. Aphex picks document ids, so note the new id for each Sanity id.
+3. **Write each document again** (`PUT /api/documents/{id}`) with:
+   - references, images and links inside rich text pointed at the new ids. An image becomes `{ _type: 'image', asset: { _type: 'reference', _ref: '<new asset id>' } }`, keeping its `crop` and `hotspot`, which have the same shape
+   - slugs as plain strings: `{ current: 'about' }` becomes `'about'`
+   - reserved field names renamed as in your schemas
+   - fields the schema no longer has left out: Sanity keeps them, and Aphex refuses them from an API key
+   - a `_type` on every array item. Items your own code wrote without one are refused
+4. **Publish** (`POST /api/documents/{id}/publish`). A document waits for the ones it references, so retry what fails until nothing more publishes.
+
+Drop `_id`, `_rev`, `_type`, `_createdAt` and `_updatedAt` from each document's data, and skip `system.*` and `sanity.*` documents.
+
+Two settings help while importing:
+
+- **Upload size.** Uploads stop at 10 MB. Recordings and full-size photos need `upload: { maxFileSize: 100 * 1024 * 1024 }` in `aphex.config.ts`.
+- **Rate limits.** An API key gets 10 uploads and 60 changes a minute. The import still finishes if it waits whenever it gets a `429` (`Retry-After` says how long), or set `rateLimit: false` in `aphex.config.ts` while it runs, then take it out.
+
+## 4. Replace the queries
+
+Read with the [Local API](/local-api) in your load functions. `siteContext(locals)` picks the organization and the perspective: published content, or drafts in the editor's preview.
+
+```ts title="src/routes/blog/[slug]/+page.server.ts"
+import { error } from '@sveltejs/kit';
+import { siteContext } from '@aphexcms/cms-core/server';
+
+export const load = async ({ locals, params }) => {
+	const { context } = await siteContext(locals);
+	const { docs } = await locals.aphexCMS.localAPI.collections.post.find(context, {
+		where: { slug: { equals: params.slug } },
+		limit: 1,
+		depth: 2,
+		public: true
+	});
+	const post = docs[0];
+	if (!post) error(404, 'Post not found');
+	await locals.aphexCMS.assetService.injectAssetUrls(context.organizationId, post);
+	return { post };
+};
+```
+
+| GROQ                                             | Aphex                                                                                                           |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `*[_type == "post" && slug.current == $slug][0]` | `find(context, { where: { slug: { equals: slug } }, limit: 1 })`                                                |
+| `author->`, `categories[]->`                     | `depth: 1` (or `2` for references inside those)                                                                 |
+| `mainImage { asset-> }`, `@sanity/image-url`     | `injectAssetUrls`, then `imageUrlBuilder()` from `@aphexcms/cms-core` or [`<Image>`](/frontend#image-rendering) |
+| `order(publishedAt desc)`                        | `sort: '-publishedOn'`                                                                                          |
+| `[0...10]`, `[$start...$end]`                    | `limit` and `offset`                                                                                            |
+| `count(*[...])`                                  | the result's `totalDocs`, or `count(context, { where })`                                                        |
+| `[title, excerpt] match $q`                      | `or: [{ title: { contains: q } }, { excerpt: { contains: q } }]`                                                |
+| `$slug in categories[]->slug`                    | No operator for this yet: filter the results in code                                                            |
+| `_id`, `_updatedAt`                              | `id`, `_meta.updatedAt`                                                                                         |
+| `!(_id in path("drafts.**"))`                    | Not needed: the context reads published content outside the preview                                             |
+| `slug.current`                                   | `slug`                                                                                                          |
+| `stegaClean` from `@sanity/client/stega`         | `stegaClean` from `@aphexcms/visual-editing`                                                                    |
+
+A followed reference comes back as the document itself, `{ id, ...fields, _meta }`. One that isn't published, or that the reader can't see, stays `{ _type: 'reference', _ref }`, so check for `_ref` before using it.
+
+Keep each load function returning the shape its page already uses (an old `_id`, a renamed field mapped back) and most components don't change.
+
+## 5. Replace the preview
+
+Remove `@sanity/sveltekit`'s `PreviewMode`, `VisualEditing`, `QueryLoader`, `loadQuery` and `useQuery`, and the preview-secret routes. Pages read the data their load function returned. Then wrap the site once:
+
+```svelte title="src/routes/+layout.svelte"
+<script lang="ts">
+	import { AphexVisualOverlay } from '@aphexcms/visual-editing';
+	let { children } = $props();
+</script>
+
+<AphexVisualOverlay>
+	{@render children()}
+</AphexVisualOverlay>
+```
+
+Give each document type a `previewUrl` and the editor shows the page beside the fields, with click-to-edit. See [Visual Editing](/visual-editing). The preview runs on your own site, so the `frame-ancestors` header for `*.sanity.studio` can go.
+
+## 6. The site's own writes
+
+Code that wrote to Sanity with a token, such as a form's submissions, writes through the Local API with a system context, since the visitor isn't signed in:
+
+```ts
+import { siteContext, systemContext } from '@aphexcms/cms-core/server';
+
+const { context } = await siteContext(locals);
+const system = systemContext(context.organizationId);
+await locals.aphexCMS.localAPI.collections.submission.create(system, { email, answers });
+```
+
+`update` merges what you pass into the document. To clear fields (Sanity's `.unset()`), pass the whole document without them and `{ replace: true }`.
+
+Records that aren't content, like submissions, read better as `liveEdit: true`: every save is live, with no draft and no Publish button.
+
+## 7. Remove Sanity
+
+Remove `@sanity/client`, `@sanity/image-url`, `@sanity/sveltekit` and `@sanity/preview-url-secret`, and the Sanity tokens from your environment. Keep `@portabletext/svelte`: Aphex stores rich text in the same format.

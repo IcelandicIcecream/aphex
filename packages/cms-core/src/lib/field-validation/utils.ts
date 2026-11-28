@@ -484,6 +484,9 @@ interface ItemError {
  * `context.schemas`, the registry the top-level caller passes in. Without one
  * those items are left unvalidated rather than guessed at.
  */
+/** What an image or file value holds besides the fields its schema adds. */
+const MEDIA_VALUE_KEYS = new Set(['asset', 'crop', 'hotspot', 'media']);
+
 async function validateArrayItems(
 	field: ArrayField,
 	items: unknown[],
@@ -580,7 +583,13 @@ async function validateArrayItems(
 				});
 				continue;
 			}
-			let nested = await validateFieldSet(fieldsFor, item, context);
+			// An image or file with fields of its own (alt, a caption) holds its asset,
+			// crop and hotspot besides them: only the added fields are checked here.
+			const checked =
+				typeRef.type === 'image' || typeRef.type === 'file'
+					? Object.fromEntries(Object.entries(item).filter(([key]) => !MEDIA_VALUE_KEYS.has(key)))
+					: item;
+			let nested = await validateFieldSet(fieldsFor, checked, context);
 			// A registered block's contents were never validated before this
 			// registry lookup existed, so stored blocks routinely carry keys from
 			// fields their schema has since dropped. Those are harmless to render

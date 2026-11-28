@@ -163,3 +163,44 @@ describe('skimmed copies', () => {
 		expect(result.structuralErrors[0].errors[0]).toMatch(/skimmed summary/);
 	});
 });
+
+describe('an image with fields of its own in a list', () => {
+	const post: SchemaType = {
+		type: 'document',
+		name: 'post',
+		title: 'Post',
+		fields: [
+			{
+				name: 'body',
+				type: 'array',
+				title: 'Body',
+				of: [
+					{ type: 'block' },
+					{ type: 'image', fields: [{ name: 'alt', type: 'string', title: 'Alt' }] }
+				]
+			}
+		]
+	};
+	const image = {
+		_type: 'image',
+		_key: 'a',
+		asset: { _type: 'reference', _ref: 'x' },
+		crop: { top: 0, bottom: 0, left: 0, right: 0 },
+		hotspot: { x: 0.5, y: 0.5, width: 1, height: 1 },
+		alt: 'A stage'
+	};
+
+	it('keeps its asset, crop and hotspot', async () => {
+		const result = await validateDocumentData(post, { body: [image] }, { schemas: [post] });
+		expect(messagesFor(result, 'body')).toEqual([]);
+	});
+
+	it('still refuses a field it doesn’t have', async () => {
+		const result = await validateDocumentData(
+			post,
+			{ body: [{ ...image, caption: 'x' }] },
+			{ schemas: [post] }
+		);
+		expect(messagesFor(result, 'body').join(' ')).toMatch(/caption/);
+	});
+});

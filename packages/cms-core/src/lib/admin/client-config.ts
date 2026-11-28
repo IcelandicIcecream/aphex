@@ -100,7 +100,8 @@ export interface AphexClientConfig {
 		 * `true` lists the document types in the sidebar, grouped by their schema
 		 * `group` as the types panel groups them, so a new type appears without
 		 * editing the nav. They go where `navGroups` has a `{ id: 'types' }` group,
-		 * or else after the first group. Pairs with `typesPanel: false`. The sidebar
+		 * or else after the first group. It also hides the types panel (unless you set
+		 * `typesPanel: true`), so the types aren't listed twice. The sidebar
 		 * then stands in for the document list: the Structure tab goes, a lone Media
 		 * tab with it (link `/admin?view=media` from `navGroups` to keep it), and
 		 * `?view=structure` with no type open goes to `startView`.
@@ -123,7 +124,8 @@ export interface AphexClientConfig {
 	 * `false` hides the panel listing the document types once one is open, for an
 	 * app whose sidebar already links each type (`sidebar.navGroups`), so the two
 	 * don't both offer the same switch. `/admin` with no type open still lists
-	 * them. On by default.
+	 * them. On by default, and off by default with `sidebar.types`, which lists them
+	 * already.
 	 */
 	typesPanel?: boolean;
 	/**

@@ -237,7 +237,7 @@
 			{blockPreviews}
 			{title}
 			contentLabel={config.labels?.content}
-			typesPanel={config.typesPanel}
+			typesPanel={config.typesPanel ?? !config.sidebar?.types}
 			openPreview={config.openPreview}
 			documentTypes={data.documentTypes}
 			schemaError={data.schemaError}

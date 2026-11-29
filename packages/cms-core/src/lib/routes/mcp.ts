@@ -180,7 +180,7 @@ app.all('*', async (c) => {
 				// Each caller's fair share (`config.rateLimit`): over it, the agent is told how
 				// long to wait, in words, so it backs off rather than retrying blindly.
 				const kind = tool.name === 'upload_asset' ? 'upload' : tool.mutates ? 'write' : 'read';
-				const limit = callerLimits.check(auth, kind, config.rateLimit);
+				const limit = await callerLimits.consume(auth, kind, config.rateLimit, config.cache);
 				if (!limit.allowed) {
 					return { content: [{ type: 'text', text: tooManyCallsMessage(limit) }], isError: true };
 				}

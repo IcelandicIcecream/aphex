@@ -42,6 +42,7 @@
 		"@aphexcms/plugin-color-picker": "workspace:*",
 		"@aphexcms/plugin-seo": "workspace:*",
 		"@aphexcms/postgresql-adapter": "workspace:*",
+		"@aphexcms/redis-adapter": "workspace:*",
 		"@aphexcms/resend-adapter": "workspace:*",
 		"@aphexcms/sqlite-adapter": "workspace:*",
 		"@aphexcms/storage-s3": "workspace:*",

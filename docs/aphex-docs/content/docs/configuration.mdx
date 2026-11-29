@@ -344,11 +344,46 @@ createCMSConfig({
 
 The base template exports a shared `cacheAdapter` from `src/lib/server/cache/index.ts` and passes the same instance to both the CMS config and Better Auth (for API-key lookup caching).
 
-| Value                  | Behavior                                                        |
-| ---------------------- | --------------------------------------------------------------- |
-| `undefined` or `null`  | No caching (default).                                           |
-| `InMemoryCacheAdapter` | LRU in-memory cache, shipped with `@aphexcms/cms-core/server`.  |
-| Custom `CacheAdapter`  | Implement the `CacheAdapter` interface for Redis, Upstash, etc. |
+| Value                  | Behavior                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| `undefined` or `null`  | No caching (default).                                                                                     |
+| `InMemoryCacheAdapter` | LRU in-memory cache, shipped with `@aphexcms/cms-core/server`. One per process                            |
+| `RedisCacheAdapter`    | One cache for every instance, from [`@aphexcms/redis-adapter`](#redis). Use it when you run more than one |
+| Custom `CacheAdapter`  | Implement the `CacheAdapter` interface. Add `increment` so rate limits can count across instances         |
+
+The same cache holds the rate limits: the per-caller API and MCP limits, password reset requests, and Better Auth's sign-in and sign-up limits. With the in-memory cache each instance counts on its own.
+
+### Redis
+
+With more than one instance, the in-memory cache goes wrong: a publish clears the cache only on the instance that handled it, and the others keep serving what was live before. Point every instance at one Redis:
+
+```bash
+pnpm add @aphexcms/redis-adapter
+```
+
+```ts title="aphex.config.ts"
+import { RedisCacheAdapter } from '@aphexcms/redis-adapter';
+
+createCMSConfig({
+	cache: env.REDIS_URL
+		? new RedisCacheAdapter({ url: env.REDIS_URL })
+		: new InMemoryCacheAdapter({ maxSize: 5000 })
+});
+```
+
+| Option           | Default  | What it does                                                                                                             |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `url`            |          | `redis://` or `rediss://` (TLS). Upstash, Railway, Render and ElastiCache all give one                                   |
+| `client`         |          | An `ioredis` client you made (Sentinel, custom TLS). You keep owning it                                                  |
+| `prefix`         | `aphex:` | Put before every key, so apps can share a Redis. `flush()` clears only these keys                                        |
+| `defaultTTL`     | `600`    | Seconds an entry lives. Publishing clears entries anyway; this bounds one that outlived a missed clear. `0` for no limit |
+| `commandTimeout` | `500`    | Milliseconds before a command counts as failed                                                                           |
+
+**When Redis is down, nothing fails.** Reads miss and go to the database, writes are skipped, and each instance counts its rate limits on its own until Redis is back. While the client knows it's disconnected it doesn't wait on Redis at all, so an outage doesn't slow requests. It reconnects by itself. Clears that couldn't reach Redis are bounded by `defaultTTL`.
+
+Sessions stay in the database: Redis holds only the cache and the rate limits, so flushing it signs nobody out.
+
+Redis Cluster isn't supported yet: clearing a prefix scans one node.
 
 ## auth
 

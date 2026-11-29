@@ -37,6 +37,32 @@ function buildCacheStorage(cache: CacheAdapter) {
 }
 
 /**
+ * Sign-in, sign-up and reset limits in the app's cache, so that behind several
+ * instances they count together (better-auth keeps them in each process's memory
+ * otherwise). Only the limits: sessions stay in the database. With a cache that can
+ * count (`increment`), each request is counted in one atomic step.
+ */
+function rateLimitStorage(cache: CacheAdapter) {
+	const key = (k: string) => `auth-ratelimit:${k}`;
+	type Entry = { key: string; count: number; lastRequest: number };
+	return {
+		get: async (k: string) => cache.get<Entry>(key(k)),
+		set: async (k: string, value: Entry) => cache.set(key(k), value, 60 * 60),
+		...(cache.increment
+			? {
+					consume: async (k: string, rule: { window: number; max: number }) => {
+						const window = Math.floor(Date.now() / 1000 / rule.window);
+						const count = await cache.increment!(`${key(k)}:${window}`, rule.window + 1);
+						if (count <= rule.max) return { allowed: true, retryAfter: null };
+						const retryAfter = (window + 1) * rule.window - Math.floor(Date.now() / 1000);
+						return { allowed: false, retryAfter: Math.max(1, retryAfter) };
+					}
+				}
+			: {})
+	};
+}
+
+/**
  * Builds the better-auth instance from an app's adapters.
  *
  * Everything the studio used to configure by hand lives here — session cookie
@@ -410,6 +436,7 @@ export function createAuthInstance(config: AphexAuthConfig) {
 			enabled: true,
 			window: 60,
 			max: 100,
+			...(cache ? { customStorage: rateLimitStorage(cache) } : {}),
 			customRules: {
 				'/send-verification-email': { window: 60, max: 2 },
 				// The endpoint is `/request-password-reset`; `/forget-password` is the

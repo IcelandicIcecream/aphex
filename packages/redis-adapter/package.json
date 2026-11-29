@@ -1,0 +1,45 @@
+{
+	"name": "@aphexcms/redis-adapter",
+	"version": "0.0.0",
+	"description": "Redis cache adapter for Aphex CMS: a cache and rate limits shared by every instance",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public",
+		"provenance": true
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/IcelandicIcecream/aphex.git",
+		"directory": "packages/redis-adapter"
+	},
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsc && node ../../scripts/fix-imports.js ./dist",
+		"test": "vitest run",
+		"test:watch": "vitest"
+	},
+	"dependencies": {
+		"devalue": "^5.9.0",
+		"ioredis": "^6.1.0"
+	},
+	"peerDependencies": {
+		"@aphexcms/cms-core": "workspace:^"
+	},
+	"devDependencies": {
+		"@aphexcms/cms-core": "workspace:^",
+		"typescript": "^5.9.3",
+		"vitest": "^4.1.10"
+	}
+}

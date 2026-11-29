@@ -9,6 +9,7 @@ import {
 	type StorageAdapter
 } from '@aphexcms/cms-core/server';
 import { systemContext } from '@aphexcms/cms-core/local-api/auth-helpers';
+import { RedisCacheAdapter } from '@aphexcms/redis-adapter';
 import { createOpenAIAdapter } from '@aphexcms/ai-openai';
 import { aphexAuth } from '@aphexcms/auth';
 import { createMailpitAdapter } from '@aphexcms/nodemailer-adapter';
@@ -156,8 +157,11 @@ export default createCMSConfig({
 	storage: selectStorage(),
 	email,
 	invitationEmail: { from: emailConfig.from, ...emailConfig.invitation },
-	// Set to null to disable caching.
-	cache: new InMemoryCacheAdapter({ maxSize: 5000 }),
+	// Set to null to disable caching. With REDIS_URL, one cache (and one set of rate
+	// limits) for every instance; otherwise each process has its own.
+	cache: env.REDIS_URL
+		? new RedisCacheAdapter({ url: env.REDIS_URL })
+		: new InMemoryCacheAdapter({ maxSize: 5000 }),
 
 	// In-admin agent model backend. Points at a local OpenAI-compatible router
 	// (AGENT_BASE_URL) for manual testing of POST /api/agent/chat — swap for a real

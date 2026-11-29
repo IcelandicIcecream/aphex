@@ -123,10 +123,11 @@ export function createAphexApi() {
 		// A test or tool driving the app with a bare stand-in has no config to read.
 		const config = c.var.aphexCMS?.config;
 		if (!auth || !config || c.req.path.startsWith('/api/internal/')) return next();
-		const result = callerLimits.check(
+		const result = await callerLimits.consume(
 			auth,
 			apiCallKind(c.req.method, c.req.path),
-			config.rateLimit
+			config.rateLimit,
+			config.cache
 		);
 		if (result.allowed) return next();
 		c.header('Retry-After', String(result.retryAfterSeconds));

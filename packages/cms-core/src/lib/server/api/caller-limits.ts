@@ -4,9 +4,11 @@
 // key used at full speed, and the expensive calls (an upload makes the server fetch,
 // scan and resize a file), so one caller can't slow every other site on the instance.
 //
-// Per process, like `RateLimiter`: behind N instances the real limit is N times this.
+// Counted across instances when `config.cache` can count (`RateLimiter.consume`);
+// otherwise per process, and behind N instances the real limit is N times this.
 // A limit in front of the app (Cloudflare) is the hard ceiling; this is the fair share.
 import type { Auth } from '../../types/auth';
+import type { CacheAdapter } from '../../cache/interfaces/cache';
 import { RateLimiter } from './rate-limit';
 
 /** What a call costs: reading, changing content, or uploading a file. */
@@ -52,15 +54,37 @@ export class CallerLimits {
 	): CallerLimitResult {
 		if (config === false) return { allowed: true, retryAfterSeconds: 0, kind };
 		const who = callerOf(auth);
-		const max = config?.[who.group]?.[kind] ?? DEFAULT_CALLER_LIMITS[who.group][kind];
+		const { allowed, retryAfterSeconds } = this.limiter(who.group, kind, config).check(who.key);
+		return { allowed, retryAfterSeconds, kind };
+	}
+
+	/** `check`, counted in `cache` across instances when it can count. */
+	async consume(
+		auth: Auth,
+		kind: CallKind,
+		config: CallerLimitsConfig | false | undefined,
+		cache: CacheAdapter | null | undefined
+	): Promise<CallerLimitResult> {
+		if (config === false) return { allowed: true, retryAfterSeconds: 0, kind };
+		const who = callerOf(auth);
+		const limiter = this.limiter(who.group, kind, config);
+		const { allowed, retryAfterSeconds } = await limiter.consume(who.key, cache);
+		return { allowed, retryAfterSeconds, kind };
+	}
+
+	private limiter(
+		group: keyof CallerLimitsConfig,
+		kind: CallKind,
+		config: CallerLimitsConfig | undefined
+	): RateLimiter {
+		const max = config?.[group]?.[kind] ?? DEFAULT_CALLER_LIMITS[group][kind];
 		const name = `${kind}:${max}`;
 		let limiter = this.limiters.get(name);
 		if (!limiter) {
-			limiter = new RateLimiter({ windowMs: WINDOW_MS, max });
+			limiter = new RateLimiter({ windowMs: WINDOW_MS, max, name: `caller:${name}` });
 			this.limiters.set(name, limiter);
 		}
-		const { allowed, retryAfterSeconds } = limiter.check(who.key);
-		return { allowed, retryAfterSeconds, kind };
+		return limiter;
 	}
 }
 

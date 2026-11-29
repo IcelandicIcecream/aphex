@@ -10,7 +10,7 @@
 	import * as Card from '@aphexcms/ui/shadcn/card';
 	import * as Dialog from '@aphexcms/ui/shadcn/dialog';
 	import { toast } from 'svelte-sonner';
-	import { goto } from '$app/navigation';
+	import { navigate } from '../../utils/navigate';
 	import { organizations } from '../../api';
 	import type { Organization } from '../../types/organization';
 
@@ -52,7 +52,7 @@
 			// The server moves everyone still signed in onto another workspace, or clears
 			// their active one. Reload from the server rather than patching local state —
 			// which workspace you land in is its decision, not something to guess at here.
-			await goto('/admin', { invalidateAll: true });
+			await navigate('/admin', { refresh: true });
 			toast.success(`${name} was deleted`);
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : 'Could not delete this workspace');

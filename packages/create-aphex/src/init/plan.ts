@@ -6,10 +6,12 @@ import {
 	patchAppDts,
 	patchEnv,
 	patchHooks,
+	patchTsconfigInclude,
 	patchViteConfig,
 	type PatchResult
 } from './patch.js';
 import {
+	adminPagePath,
 	adminPageServer,
 	adminPageSvelte,
 	aphexClient,
@@ -17,10 +19,13 @@ import {
 	appDts,
 	drizzleConfig,
 	envEntries,
+	envKeys,
+	envModule,
 	hooksServer,
 	packagesFor,
 	schemaTypesIndex,
 	titleFromName,
+	kitOf,
 	type InitChoices
 } from './templates.js';
 
@@ -81,17 +86,25 @@ function fromPatch(path: string, result: PatchResult): Change {
  */
 export function buildPlan(app: AppInfo, choices: InitChoices, secret: string): Plan {
 	const needsTailwind = !app.hasTailwindVitePlugin;
+	const kit = kitOf(app);
 	const changes: Change[] = [
-		createOnly(app, 'aphex.config.ts', aphexConfig(choices, titleFromName(app.name))),
+		createOnly(app, 'aphex.config.ts', aphexConfig(choices, titleFromName(app.name), kit)),
 		createOnly(app, 'src/lib/schemaTypes/index.ts', schemaTypesIndex),
-		createOnly(app, 'src/lib/aphex.client.ts', aphexClient),
+		createOnly(app, 'src/lib/aphex.client.ts', aphexClient(kit)),
 		{
 			path: 'src/routes/admin/[...path]/+page.server.ts',
 			action: 'create',
 			content: adminPageServer
 		},
-		{ path: 'src/routes/admin/[...path]/+page.svelte', action: 'create', content: adminPageSvelte }
+		{ path: adminPagePath, action: 'create', content: adminPageSvelte(kit) }
 	];
+
+	if (kit.major === 3) {
+		changes.push(kit3Env(app, choices));
+		const tsconfig = read(app, 'tsconfig.json');
+		if (tsconfig !== undefined)
+			changes.push(fromPatch('tsconfig.json', patchTsconfigInclude(tsconfig)));
+	}
 
 	if (app.viteConfig) {
 		changes.push(
@@ -172,4 +185,25 @@ function fromPatchOrNew(
 		return { path, action: source === undefined ? 'create' : 'update', content: result.code };
 	}
 	return fromPatch(path, result);
+}
+
+/**
+ * Kit 3 reads environment variables declared in `src/env.ts`. Created when the app has
+ * none; otherwise the missing ones are listed to add, since it's the app's own module.
+ */
+function kit3Env(app: AppInfo, choices: InitChoices): Change {
+	const path = 'src/env.ts';
+	const source = read(app, path) ?? read(app, 'src/env.js');
+	if (source === undefined) return { path, action: 'create', content: envModule(choices) };
+	const missing = envKeys(choices).filter((key) => !new RegExp(`\\b${key}\\b`).test(source));
+	if (missing.length === 0)
+		return { path, action: 'keep', reason: 'already declares Aphex’s variables' };
+	return {
+		path,
+		action: 'manual',
+		instructions: [
+			'Declare the variables Aphex reads in `defineEnvVars({ … })`. Each may be unset during a build:',
+			...missing.map((key) => `\t${key}: { schema: (value) => value },`)
+		].join('\n')
+	};
 }

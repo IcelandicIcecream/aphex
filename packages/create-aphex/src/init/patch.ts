@@ -265,3 +265,23 @@ export function patchEnv(source: string, entries: Array<[string, string]>): Patc
 	if (missing.length === 0) return { kind: 'unchanged' };
 	return appendMissingLines(source, missing, 'Aphex');
 }
+
+/**
+ * Kit 3's tsconfig lists what it type-checks in `include` (`sv create` writes
+ * `["src", "vite.config.ts"]`), so aphex.config.ts at the root needs adding, or its
+ * `$app/env` imports don't resolve in the editor or `svelte-check`.
+ */
+export function patchTsconfigInclude(source: string): PatchResult {
+	const match = source.match(/("include"\s*:\s*\[)([^\]]*)\]/);
+	const manual: PatchResult = {
+		kind: 'manual',
+		instructions: 'Add "aphex.config.ts" to "include", so it is type-checked with Kit’s types.'
+	};
+	if (!match) return manual;
+	const entries = [...match[2].matchAll(/"([^"]*)"/g)].map((entry) => entry[1]);
+	if (entries.some((entry) => ['aphex.config.ts', '*', '*.ts', '**/*', '**/*.ts'].includes(entry)))
+		return { kind: 'unchanged' };
+	if (/\/\/|\/\*/.test(match[2])) return manual;
+	const list = [...entries, 'aphex.config.ts'].map((entry) => JSON.stringify(entry)).join(', ');
+	return { kind: 'patched', code: source.replace(match[0], `${match[1]}${list}]`) };
+}

@@ -14,7 +14,7 @@
 	import { fade } from 'svelte/transition';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { Activity, ExternalLink, House } from '@lucide/svelte';
-	import { goto } from '$app/navigation';
+	import { navigate } from '../utils/navigate';
 	import { page } from '$app/state';
 	import type { AdminArea } from '../admin/types';
 	import { hasCapability } from '../types/capabilities';
@@ -166,13 +166,13 @@
 			for (const key of ['docId', 'docType', 'stack', 'action']) params.delete(key);
 		}
 		const query = params.toString();
-		goto(`/admin${query ? `?${query}` : ''}`, { replaceState: true, keepFocus: true });
+		navigate(`/admin${query ? `?${query}` : ''}`, { replace: true, keepPosition: true });
 	}
 
 	// `/admin` with no session goes wherever this host signs people in.
 	async function handleSignOut() {
 		await adminAuthClient?.signOut();
-		await goto('/admin', { invalidateAll: true });
+		await navigate('/admin', { refresh: true });
 	}
 
 	// The types a plugin adds (a forms plugin's forms and submissions) belong in the

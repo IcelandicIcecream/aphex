@@ -33,16 +33,16 @@ Coming from Sanity? Read [Moving from Sanity](/moving-from-sanity) too: it cover
 
 ## Before you start
 
-Aphex needs these versions. `pnpm create aphex` checks them before changing anything. When Vite, `vite-plugin-svelte` or Tailwind is too old, it shows the upgrade commands and offers to run them, then carries on; anything else it can't upgrade for you stops it, with what to change. With `--yes`, or without a terminal, it never upgrades by itself: it prints the commands and stops.
+Aphex needs these versions. `pnpm create aphex` checks them before changing anything. When SvelteKit, Vite, `vite-plugin-svelte` or Tailwind is too old, it shows the upgrade commands and offers to run them, then carries on; anything else it can't upgrade for you stops it, with what to change. With `--yes`, or without a terminal, it never upgrades by itself: it prints the commands and stops.
 
-| Package                        | Version                 | Why                                                                                                             |
-| ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `@sveltejs/kit`                | 2.49 or newer, within 2 | SvelteKit 3 isn't supported yet. A new `npx sv create` app gets Kit 3, so check yours                           |
-| `svelte`                       | 5                       |                                                                                                                 |
-| `vite`                         | 8                       | With older ones the admin's styles don't load, and the dev server fails with "Maximum call stack size exceeded" |
-| `@sveltejs/vite-plugin-svelte` | 7                       | Same reason. It needs Vite 8                                                                                    |
-| `tailwindcss`                  | 4                       | The admin is styled with Tailwind 4, built by your app's Tailwind                                               |
-| TypeScript                     | a `tsconfig.json`       | Aphex's setup files are TypeScript                                                                              |
+| Package                        | Version             | Why                                                                                                                               |
+| ------------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `@sveltejs/kit`                | 2.53 or newer, or 3 | 2.53 is the first to take Vite 8. A new `npx sv create` app gets Kit 3, where a few files differ: see [SvelteKit 3](#sveltekit-3) |
+| `svelte`                       | 5                   |                                                                                                                                   |
+| `vite`                         | 8                   | With older ones the admin's styles don't load, and the dev server fails with "Maximum call stack size exceeded"                   |
+| `@sveltejs/vite-plugin-svelte` | 7                   | Same reason. It needs Vite 8                                                                                                      |
+| `tailwindcss`                  | 4                   | The admin is styled with Tailwind 4, built by your app's Tailwind                                                                 |
+| TypeScript                     | a `tsconfig.json`   | Aphex's setup files are TypeScript                                                                                                |
 
 **Upgrading Vite and the Svelte plugin:**
 
@@ -56,6 +56,29 @@ pnpm add -D vite@^8 @sveltejs/vite-plugin-svelte@^7 @sveltejs/kit@^2.70
 - If `tailwind.config.ts` imports `tailwindcss/defaultTheme` (often for `fontFamily.sans`), replace that import with the values it gave you. Tailwind 4 has no such file, and the tool swaps in Tailwind 4 before it reads your config the last time.
 
 It keeps a JavaScript config working by loading it from your CSS with `@config`. If it set up `@tailwindcss/postcss`, remove that once you have `@tailwindcss/vite` (step 1), so your CSS isn't processed twice.
+
+## SvelteKit 3
+
+Aphex runs on SvelteKit 2 and 3. This guide shows Kit 2, and `pnpm create aphex` writes the Kit 3 versions for you. By hand, on Kit 3:
+
+- **Environment variables** are declared in `src/env.ts` and imported by name. Let each be unset, so `vite build` runs without your secrets; Aphex says which is missing on the first request:
+
+  ```ts title="src/env.ts"
+  import { defineEnvVars } from '@sveltejs/kit/env';
+
+  const optional = (value: string | undefined) => value;
+
+  export const variables = defineEnvVars({
+  	DATABASE_URL: { schema: optional },
+  	AUTH_SECRET: { schema: optional },
+  	AUTH_URL: { schema: optional }
+  });
+  ```
+
+  Then in `aphex.config.ts`, `import { DATABASE_URL, AUTH_SECRET, AUTH_URL } from '$app/env/private'` and `import { dev } from '$app/env'`, and pass `DATABASE_URL` where this guide has `env.DATABASE_URL`.
+
+- **`$lib` is `#lib`**, with the file's extension: `#lib/aphex.client.js` and `#lib/schemaTypes/index.js`.
+- **`tsconfig.json`** lists what it checks in `include`. Add `"aphex.config.ts"`.
 
 ## 1. Install the packages
 

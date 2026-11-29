@@ -12,7 +12,7 @@
 	import * as Popover from '@aphexcms/ui/shadcn/popover';
 	import * as Select from '@aphexcms/ui/shadcn/select';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { navigate } from '../utils/navigate';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import type { SchemaType } from '../types/index';
 	import type { CMSPlugin, AdminToolProps } from '../plugins/types';
@@ -1170,7 +1170,7 @@
 					params.set('fromDocType', selectedDocumentType);
 				}
 			}
-			await goto(`/admin?${params.toString()}`, { replaceState: false });
+			await navigate(`/admin?${params.toString()}`);
 			mobileView = 'editor';
 			return;
 		}
@@ -1206,7 +1206,7 @@
 		const stackParam = newStack.map((item) => `${item.documentType}:${item.documentId}`).join(',');
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 		params.set('stack', stackParam);
-		await goto(`/admin?${params.toString()}`, { replaceState: false });
+		await navigate(`/admin?${params.toString()}`);
 
 		// The stacked panel is always index 1 (only one panel rendered)
 		activeEditorIndex = 1;
@@ -1228,11 +1228,7 @@
 		if (params.get('tab') === tab) return;
 		if (tab) params.set('tab', tab);
 		else params.delete('tab');
-		await goto(`/admin?${params.toString()}`, {
-			replaceState: true,
-			noScroll: true,
-			keepFocus: true
-		});
+		await navigate(`/admin?${params.toString()}`, { replace: true, keepPosition: true });
 	}
 
 	async function syncAssetIdParam(assetId: string | null) {
@@ -1240,7 +1236,7 @@
 		if (params.get('assetId') === (assetId ?? null)) return;
 		if (assetId) params.set('assetId', assetId);
 		else params.delete('assetId');
-		await goto(`/admin?${params.toString()}`, { replaceState: true, noScroll: true });
+		await navigate(`/admin?${params.toString()}`, { replace: true, keepPosition: true });
 	}
 
 	// Back button on the stacked panel — pop one level. If the stack
@@ -1257,7 +1253,7 @@
 		} else {
 			params.delete('stack');
 		}
-		await goto(`/admin?${params.toString()}`, { replaceState: false });
+		await navigate(`/admin?${params.toString()}`);
 
 		activeEditorIndex = newStack.length > 0 ? 1 : 0;
 	}
@@ -1267,7 +1263,7 @@
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 		params.delete('stack');
 		params.delete('history');
-		await goto(`/admin?${params.toString()}`, { replaceState: false });
+		await navigate(`/admin?${params.toString()}`);
 		activeEditorIndex = 0;
 	}
 
@@ -1326,7 +1322,7 @@
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to load document');
 			error = err instanceof Error ? err.message : 'Failed to load document';
-			await goto('/admin', { replaceState: true });
+			await navigate('/admin', { replace: true });
 		} finally {
 			loading = false;
 		}
@@ -1475,7 +1471,7 @@
 				params.delete('action');
 				params.delete('stack');
 				params.delete('history');
-				await goto(`/admin?${params.toString()}`, { replaceState: false });
+				await navigate(`/admin?${params.toString()}`);
 			}}
 			class="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-2 text-sm"
 		>
@@ -2181,10 +2177,9 @@
 												params.set('docId', docId);
 												if (selectedDocumentType) params.set('docType', selectedDocumentType);
 												params.delete('action');
-												await goto(`/admin?${params.toString()}`, {
-													replaceState: true,
-													keepFocus: true,
-													noScroll: true
+												await navigate(`/admin?${params.toString()}`, {
+													replace: true,
+													keepPosition: true
 												});
 											} else {
 												// For subsequent saves, use normal navigation
@@ -2217,11 +2212,11 @@
 												params.set('docType', selectedDocumentType);
 												params.delete('docId');
 												params.delete('action');
-												await goto(`/admin?${params.toString()}`, { replaceState: false });
+												await navigate(`/admin?${params.toString()}`);
 											} else {
 												const orgId = page.url.searchParams.get('orgId');
 												const url = orgId ? `/admin?orgId=${orgId}` : '/admin';
-												await goto(url, { replaceState: false });
+												await navigate(url);
 											}
 										}}
 										{isReadOnly}

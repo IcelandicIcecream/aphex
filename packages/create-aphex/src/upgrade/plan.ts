@@ -4,7 +4,7 @@ import { join, posix, relative, sep } from 'node:path';
 import type { AppInfo } from '../init/detect.js';
 import { patchAppDts, patchViteConfig, type PatchResult } from '../init/patch.js';
 import type { Change } from '../init/plan.js';
-import { adminPageServer, adminPageSvelte } from '../init/templates.js';
+import { adminPageServer, adminPageSvelte, kitOf, type Kit } from '../init/templates.js';
 import { KNOWN_FILES, KNOWN_LINES } from './known-files.js';
 import { lineHash, meaningfulLines } from './lines.js';
 import {
@@ -314,11 +314,12 @@ export function addAuthPagesPath(source: string): PatchResult {
  * and doesn't take those props, so that page doesn't type-check. When the page is only
  * that, it becomes core's.
  */
-export function dropStudioTabProps(source: string): PatchResult {
+export function dropStudioTabProps(source: string, kit: Kit): PatchResult {
 	if (!/<AphexStudio\b[^>]*\b(activeTab|handleTabChange)\b/.test(source))
 		return { kind: 'unchanged' };
 	const markup = source.replace(/<script[\s\S]*?<\/script>/g, '').trim();
-	if (/^<AphexStudio\b[^>]*\/>$/.test(markup)) return { kind: 'patched', code: adminPageSvelte };
+	if (/^<AphexStudio\b[^>]*\/>$/.test(markup))
+		return { kind: 'patched', code: adminPageSvelte(kit) };
 	return {
 		kind: 'manual',
 		instructions:
@@ -573,8 +574,10 @@ export function buildUpgradePlan(app: AppInfo, options: UpgradeOptions = {}): Up
 		if (read(cwd, path) === undefined) creates.push({ path, action: 'create', content });
 	};
 	create('src/routes/admin/[...path]/+page.server.ts', adminPageServer);
-	create('src/routes/admin/[...path]/+page.svelte', adminPageSvelte);
-	apply('src/routes/admin/[...path]/+page.svelte', dropStudioTabProps);
+	create('src/routes/admin/[...path]/+page.svelte', adminPageSvelte(kitOf(app)));
+	apply('src/routes/admin/[...path]/+page.svelte', (source) =>
+		dropStudioTabProps(source, kitOf(app))
+	);
 	apply('src/lib/aphex.client.ts', dropDefaultTitle);
 	const clientExists = read(cwd, 'src/lib/aphex.client.ts') !== undefined;
 	if (clientExists && sidebarLinks) {

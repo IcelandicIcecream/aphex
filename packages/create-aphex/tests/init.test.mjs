@@ -21,6 +21,7 @@ import { buildPlan } from '../dist/init/plan.js';
 import { aphexConfig, titleFromName } from '../dist/init/templates.js';
 
 const defaults = { database: 'sqlite', storage: 'local', email: 'none' };
+const kit2Lib = { major: 2, lib: '$lib' };
 
 // What `npx sv create` writes, Kit 2 era.
 const SV_VITE = `import { sveltekit } from '@sveltejs/kit/vite';
@@ -159,13 +160,14 @@ test('.env: adds missing keys and never changes a value that is set', () => {
 test('config: one import and one line per choice', () => {
 	const config = aphexConfig(
 		{ database: 'postgres', storage: 's3', email: 'resend' },
-		"Ben's Shop"
+		"Ben's Shop",
+		kit2Lib
 	);
 	assert.match(config, /postgresAdapter\(\{ connectionString: env\.DATABASE_URL \}\)/);
 	assert.match(config, /s3Storage\(\{/);
 	assert.match(config, /resendAdapter\(\{ apiKey: env\.RESEND_API_KEY, from: env\.EMAIL_FROM \}\)/);
 	assert.match(config, /title: 'Ben\\'s Shop'/);
-	assert.doesNotMatch(aphexConfig(defaults, 'X'), /s3Storage|resendAdapter|postgres/);
+	assert.doesNotMatch(aphexConfig(defaults, 'X', kit2Lib), /s3Storage|resendAdapter|postgres/);
 	assert.equal(titleFromName('@acme/my-shop'), 'My Shop');
 });
 
@@ -179,7 +181,7 @@ function fakeApp(files, packageJson) {
 	return dir;
 }
 
-const kit2 = { name: 'my-shop', devDependencies: { '@sveltejs/kit': '^2.49.0', svelte: '^5.0.0' } };
+const kit2 = { name: 'my-shop', devDependencies: { '@sveltejs/kit': '^2.70.0', svelte: '^5.0.0' } };
 
 test('plan: a fresh sv app gets every file and the guide’s packages', () => {
 	const dir = fakeApp(
@@ -312,13 +314,13 @@ test('upgrades: none for an app that’s already current', () => {
 	assert.deepEqual(findUpgrades(detectApp(dir)), []);
 });
 
-test('blockers: Kit 3, Tailwind 3, no TypeScript and an existing admin route', () => {
+test('blockers: Kit 4, Tailwind 3, no TypeScript and an existing admin route', () => {
 	const dir = fakeApp(
 		{ 'vite.config.ts': SV_VITE, 'src/routes/admin/+page.svelte': '' },
-		{ devDependencies: { '@sveltejs/kit': '^3.0.0', svelte: '^5.0.0', tailwindcss: '^3.4.0' } }
+		{ devDependencies: { '@sveltejs/kit': '^4.0.0', svelte: '^5.0.0', tailwindcss: '^3.4.0' } }
 	);
 	const blockers = findBlockers(detectApp(dir)).join('\n');
-	assert.match(blockers, /SvelteKit 3/);
+	assert.match(blockers, /SvelteKit 4.*supports SvelteKit 2 and 3/);
 	assert.match(blockers, /Tailwind 3/);
 	assert.match(blockers, /tsconfig\.json/);
 	assert.match(blockers, /src\/routes\/admin already exists/);
@@ -342,4 +344,109 @@ test('a root layout that draws a header wraps the admin; a bare one doesn’t', 
 	);
 	assert.equal(rootLayoutWrapsAdmin(bare), false);
 	assert.equal(rootLayoutWrapsAdmin(fakeApp({}, {})), false);
+	// What \`sv create\` writes: a favicon in <svelte:head>, which the admin can carry.
+	const favicon = fakeApp(
+		{
+			'src/routes/+layout.svelte':
+				'<script lang="ts">\n\timport favicon from \'#lib/assets/favicon.svg\';\n\timport type { LayoutProps } from \'./$types\';\n\n\tlet { children }: LayoutProps = $props();\n</script>\n\n<svelte:head>\n\t<link rel="icon" href={favicon} />\n</svelte:head>\n\n{@render children()}\n'
+		},
+		{}
+	);
+	assert.equal(rootLayoutWrapsAdmin(favicon), false);
+});
+
+test('upgrades: a Kit 2 older than 2.53 is offered the Kit upgrade', () => {
+	const dir = fakeApp(
+		{ 'vite.config.ts': SV_VITE, 'tsconfig.json': '{}' },
+		{
+			devDependencies: {
+				'@sveltejs/kit': '^2.40.0',
+				svelte: '^5.0.0',
+				vite: '^8.0.0',
+				'@sveltejs/vite-plugin-svelte': '^7.0.0'
+			}
+		}
+	);
+	const upgrades = findUpgrades(detectApp(dir));
+	assert.equal(upgrades.length, 1);
+	assert.match(upgrades[0].blocker, /SvelteKit 2\.40\.0.*2\.53 or newer/);
+	assert.deepEqual(upgrades[0].command.slice(-1), ['@sveltejs/kit@^2.70']);
+});
+
+const SV3_TSCONFIG = `{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true
+	},
+	"include": ["src", "vite.config.ts"]
+}
+`;
+
+const kit3 = {
+	name: 'my-shop',
+	imports: { '#lib': './src/lib/index.js', '#lib/*': './src/lib/*' },
+	devDependencies: {
+		'@sveltejs/kit': '^3.2.0',
+		svelte: '^5.57.0',
+		vite: '^8.3.0',
+		'@sveltejs/vite-plugin-svelte': '^7.3.0'
+	}
+};
+
+test('plan: a Kit 3 app gets src/env.ts, #lib imports and aphex.config.ts type-checked', () => {
+	const dir = fakeApp(
+		{ 'vite.config.ts': SV_VITE, 'src/app.d.ts': SV_APP_DTS, 'tsconfig.json': SV3_TSCONFIG },
+		kit3
+	);
+	const app = detectApp(dir);
+	assert.deepEqual(findBlockers(app), []);
+	const plan = buildPlan(app, defaults, 'secret');
+	const file = (path) => plan.changes.find((change) => change.path === path);
+	assert.equal(file('src/env.ts').action, 'create');
+	assert.match(
+		file('src/env.ts').content,
+		/defineEnvVars\(\{[\s\S]*DATABASE_URL[\s\S]*AUTH_SECRET[\s\S]*AUTH_URL/
+	);
+	const config = file('aphex.config.ts').content;
+	assert.match(
+		config,
+		/import \{ DATABASE_URL, AUTH_SECRET, AUTH_URL \} from '\$app\/env\/private';/
+	);
+	assert.match(config, /import \{ dev \} from '\$app\/env';/);
+	assert.match(config, /sqliteAdapter\(\{ url: DATABASE_URL \}\)/);
+	assert.doesNotMatch(config, /\$env\/|env\./);
+	assert.match(
+		file('src/routes/admin/[...path]/+page.svelte').content,
+		/from '#lib\/aphex\.client\.js'/
+	);
+	assert.match(file('src/lib/aphex.client.ts').content, /from '#lib\/schemaTypes\/index\.js'/);
+	assert.match(
+		file('tsconfig.json').content,
+		/"include": \["src", "vite\.config\.ts", "aphex\.config\.ts"\]/
+	);
+});
+
+test('plan: a Kit 3 app without #lib imports by relative path, and lists env vars it lacks', () => {
+	const dir = fakeApp(
+		{
+			'vite.config.ts': SV_VITE,
+			'tsconfig.json': SV3_TSCONFIG,
+			'src/env.ts':
+				"import { defineEnvVars } from '@sveltejs/kit/env';\nexport const variables = defineEnvVars({ DATABASE_URL: {} });\n"
+		},
+		{ ...kit3, imports: undefined }
+	);
+	const plan = buildPlan(detectApp(dir), defaults, 'secret');
+	const file = (path) => plan.changes.find((change) => change.path === path);
+	assert.match(
+		file('src/routes/admin/[...path]/+page.svelte').content,
+		/from '\.\.\/\.\.\/\.\.\/lib\/aphex\.client\.js'/
+	);
+	assert.match(file('src/lib/aphex.client.ts').content, /from '\.\/schemaTypes\/index\.js'/);
+	assert.equal(file('src/env.ts').action, 'manual');
+	assert.match(
+		file('src/env.ts').instructions,
+		/AUTH_SECRET: \{ schema: \(value\) => value \},\n\tAUTH_URL: \{ schema: \(value\) => value \},/
+	);
+	assert.doesNotMatch(file('src/env.ts').instructions, /DATABASE_URL/);
 });

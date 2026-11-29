@@ -18,7 +18,7 @@ The site keeps working on Sanity until step 4, so you can stop and check at each
 
 ## 1. Bring the app up to date
 
-Aphex needs SvelteKit 2.49 or newer (not 3), Vite 8, `@sveltejs/vite-plugin-svelte` 7 and Tailwind 4. [Before you start](/add-to-existing-app#before-you-start) has the commands, including the two things that stop Tailwind's upgrade tool partway.
+Aphex needs SvelteKit 2.53 or newer, or SvelteKit 3, with Vite 8, `@sveltejs/vite-plugin-svelte` 7 and Tailwind 4. [Before you start](/add-to-existing-app#before-you-start) has the commands, including the two things that stop Tailwind's upgrade tool partway.
 
 Then add Aphex with `pnpm create aphex` in the app. If your root layout draws the site's header and footer, move your pages into a route group first, or the admin is drawn inside them: see [Add to an Existing App](/add-to-existing-app). It merges itself into your `hooks.server.ts`, so Sanity's hooks keep running beside it.
 
@@ -72,7 +72,7 @@ Each `sanity.imageAsset` and `sanity.fileAsset` in it has a `url`: download thos
    - reserved field names renamed as in your schemas
    - fields the schema no longer has left out: Sanity keeps them, and Aphex refuses them from an API key
    - a `_type` on every array item. Items your own code wrote without one are refused
-4. **Publish** (`POST /api/documents/{id}/publish`). A document waits for the ones it references, so retry what fails until nothing more publishes.
+4. **Publish** (`POST /api/documents/{id}/publish`). A document waits for the ones it references: publishing it first answers `409` with `code: 'unpublished_references'` and an `unpublished` list naming them. Publish those, or retry what failed until nothing more publishes.
 
 Drop `_id`, `_rev`, `_type`, `_createdAt` and `_updatedAt` from each document's data, and skip `system.*` and `sanity.*` documents.
 
@@ -121,6 +121,14 @@ export const load = async ({ locals, params }) => {
 
 A followed reference comes back as the document itself, `{ id, ...fields, _meta }`. One that isn't published, or that the reader can't see, stays `{ _type: 'reference', _ref }`, so check for `_ref` before using it.
 
+**Images.** Sanity components usually read `image.asset._ref` and build a CDN URL from it. After `injectAssetUrls`, an Aphex image carries its own URLs, so pass the whole image value to your helper instead of its `_ref`. Search for these, as each one is a picture that goes missing without an error:
+
+```bash
+grep -rnE "asset\._ref|asset->|urlFor\(|imageUrlBuilder\(" src
+```
+
+An image field that was cleared can hold `{}` with no `asset`. Check `image?.asset` before drawing an `<img>`, or you get an empty one.
+
 Keep each load function returning the shape its page already uses (an old `_id`, a renamed field mapped back) and most components don't change.
 
 ## 5. Replace the preview
@@ -139,6 +147,12 @@ Remove `@sanity/sveltekit`'s `PreviewMode`, `VisualEditing`, `QueryLoader`, `loa
 ```
 
 Give each document type a `previewUrl` and the editor shows the page beside the fields, with click-to-edit. See [Visual Editing](/visual-editing). The preview runs on your own site, so the `frame-ancestors` header for `*.sanity.studio` can go.
+
+Three things that worked on Sanity stop the preview following edits, or leave parts of the page unclickable:
+
+- **Data copied once.** `let sections = $state(data.page.sections)` takes a copy when the page loads, so the preview stops changing as the editor types. Use `$derived(data.page.sections)`.
+- **Sections found by position or title.** `page.pageBuilder[2]` or `pageByTitle('Studio Page')` breaks when an editor reorders sections or renames the page. Render the array by each item's `_type` (see [Page builder](/frontend#page-builder--rendering-polymorphic-block-arrays)), and find the page by its slug.
+- **Things that aren't text.** Strings are clickable by themselves. An image, a card, text drawn letter by letter for an animation, the header and footer from a settings document, and cards for other documents have nothing to mark. Give each one a target with [`ve.edit`](/visual-editing#veedittarget--click-to-edit-for-content-stega-cant-mark-up): `{ field, objectPath }` for part of the open document, `{ id, type }` for another document.
 
 ## 6. The site's own writes
 

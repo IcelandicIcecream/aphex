@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { invalidateAll } from '$app/navigation';
+	import { navigate } from '../../utils/navigate';
 	import { Button } from '@aphexcms/ui/shadcn/button';
 	import { Input } from '@aphexcms/ui/shadcn/input';
 	import { toast } from 'svelte-sonner';
@@ -27,8 +28,8 @@
 	async function search(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		event.preventDefault();
 		const q = String(new FormData(event.currentTarget).get('q') ?? '').trim();
-		await goto(`/admin/god-mode/users${q ? `?q=${encodeURIComponent(q)}` : ''}`, {
-			keepFocus: true
+		await navigate(`/admin/god-mode/users${q ? `?q=${encodeURIComponent(q)}` : ''}`, {
+			keepPosition: true
 		});
 	}
 

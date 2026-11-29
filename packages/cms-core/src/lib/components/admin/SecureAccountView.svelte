@@ -4,6 +4,7 @@
 	 * scanners open links: nothing happens until a person presses it.
 	 */
 	import { goto } from '$app/navigation';
+	import { navigate } from '../../utils/navigate';
 	import { Button } from '@aphexcms/ui/shadcn/button';
 	import * as Card from '@aphexcms/ui/shadcn/card';
 	import { ApiError } from '../../api/client';
@@ -73,7 +74,7 @@
 					Once you're back in, open Settings and check for API keys, connected apps and team members
 					you don't recognise. They stay in place, so your site keeps working.
 				</p>
-				<Button class="w-full" onclick={() => goto('/admin/login', { invalidateAll: true })}>
+				<Button class="w-full" onclick={() => navigate('/admin/login', { refresh: true })}>
 					Go to sign in
 				</Button>
 			{:else}

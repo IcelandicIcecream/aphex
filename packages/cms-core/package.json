@@ -87,7 +87,7 @@
 	"author": "Benjamin Sinidol",
 	"license": "MIT",
 	"peerDependencies": {
-		"@sveltejs/kit": "^2.49.0",
+		"@sveltejs/kit": "^2.53.0 || ^3.0.0",
 		"svelte": "^5.44.0",
 		"tailwindcss": "^4.3.0"
 	},

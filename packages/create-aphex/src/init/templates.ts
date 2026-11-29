@@ -1,11 +1,35 @@
 // The files `init` writes. Each matches the code in the "Add to an Existing App" guide,
 // so a person following the guide by hand and one running init end up with the same app.
 
+import { posix } from 'node:path';
+import type { AppInfo } from './detect.js';
 import { releaseTag } from '../options.js';
 
 export type Database = 'sqlite' | 'postgres';
 export type Storage = 'local' | 's3';
 export type Email = 'none' | 'resend';
+
+/** Which SvelteKit the app is on, and how its files import from `src/lib`. */
+export interface Kit {
+	major: 2 | 3;
+	lib: '$lib' | '#lib' | 'relative';
+}
+
+export function kitOf(app: AppInfo): Kit {
+	return { major: app.kitMajor === 3 ? 3 : 2, lib: app.lib };
+}
+
+/**
+ * How the file at `from` imports `src/lib/<target>` (a module path without its
+ * extension, such as `schemaTypes/index`). Kit 3's `#lib` is a Node subpath import,
+ * which needs the extension.
+ */
+export function libImport(kit: Kit, target: string, from: string): string {
+	if (kit.lib === '$lib') return `$lib/${target.replace(/\/index$/, '')}`;
+	if (kit.lib === '#lib') return `#lib/${target}.js`;
+	const relative = posix.relative(posix.dirname(from), `src/lib/${target}`);
+	return `${relative.startsWith('.') ? '' : './'}${relative}.js`;
+}
 
 export interface InitChoices {
 	database: Database;
@@ -26,10 +50,14 @@ export function titleFromName(name: string): string {
 	return words.map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
 }
 
-export function aphexConfig(choices: InitChoices, title: string): string {
+export function aphexConfig(choices: InitChoices, title: string, kit: Kit): string {
+	// Kit 3 reads variables declared in src/env.ts (see `envModule`) by name.
+	const v = (name: string) => (kit.major === 3 ? name : `env.${name}`);
 	const imports = [
-		"import { env } from '$env/dynamic/private';",
-		"import { dev } from '$app/environment';",
+		kit.major === 3
+			? `import { ${envKeys(choices).join(', ')} } from '$app/env/private';`
+			: "import { env } from '$env/dynamic/private';",
+		kit.major === 3 ? "import { dev } from '$app/env';" : "import { dev } from '$app/environment';",
 		"import { createCMSConfig } from '@aphexcms/cms-core/server';",
 		"import { aphexAuth } from '@aphexcms/auth';",
 		choices.database === 'sqlite'
@@ -45,23 +73,23 @@ export function aphexConfig(choices: InitChoices, title: string): string {
 	const fields = [
 		'schemaTypes,',
 		choices.database === 'sqlite'
-			? 'database: sqliteAdapter({ url: env.DATABASE_URL }),'
-			: 'database: postgresAdapter({ connectionString: env.DATABASE_URL }),',
+			? `database: sqliteAdapter({ url: ${v('DATABASE_URL')} }),`
+			: `database: postgresAdapter({ connectionString: ${v('DATABASE_URL')} }),`,
 		...(choices.storage === 's3'
 			? [
 					'storage: s3Storage({',
-					'\tbucket: env.S3_BUCKET,',
-					'\tendpoint: env.S3_ENDPOINT,',
-					'\taccessKeyId: env.S3_ACCESS_KEY_ID,',
-					'\tsecretAccessKey: env.S3_SECRET_ACCESS_KEY,',
-					'\tpublicUrl: env.S3_PUBLIC_URL',
+					`\tbucket: ${v('S3_BUCKET')},`,
+					`\tendpoint: ${v('S3_ENDPOINT')},`,
+					`\taccessKeyId: ${v('S3_ACCESS_KEY_ID')},`,
+					`\tsecretAccessKey: ${v('S3_SECRET_ACCESS_KEY')},`,
+					`\tpublicUrl: ${v('S3_PUBLIC_URL')}`,
 					'}),'
 				]
 			: []),
 		...(choices.email === 'resend'
-			? ['email: resendAdapter({ apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM }),']
+			? [`email: resendAdapter({ apiKey: ${v('RESEND_API_KEY')}, from: ${v('EMAIL_FROM')} }),`]
 			: []),
-		'auth: aphexAuth({ secret: env.AUTH_SECRET, baseURL: env.AUTH_URL }),',
+		`auth: aphexAuth({ secret: ${v('AUTH_SECRET')}, baseURL: ${v('AUTH_URL')} }),`,
 		'jobs: { embedded: dev },',
 		`customization: { branding: { title: ${quote(title)} } }`
 	];
@@ -94,10 +122,12 @@ export const adminPageServer = `import { createAdminLoad } from '@aphexcms/cms-c
 export const load = createAdminLoad();
 `;
 
-export const adminPageSvelte = `<script lang="ts">
+export const adminPagePath = 'src/routes/admin/[...path]/+page.svelte';
+
+export const adminPageSvelte = (kit: Kit) => `<script lang="ts">
 	import '@aphexcms/cms-core/admin.css';
 	import { AphexStudio } from '@aphexcms/cms-core/client';
-	import { aphexClient } from '$lib/aphex.client';
+	import { aphexClient } from '${libImport(kit, 'aphex.client', adminPagePath)}';
 
 	let { data } = $props();
 </script>
@@ -105,9 +135,11 @@ export const adminPageSvelte = `<script lang="ts">
 <AphexStudio {data} config={aphexClient} />
 `;
 
-export const aphexClient = `import type { AphexClientConfig } from '@aphexcms/cms-core/client';
+export const aphexClient = (
+	kit: Kit
+) => `import type { AphexClientConfig } from '@aphexcms/cms-core/client';
 import { adminAuthClient } from '@aphexcms/auth/client';
-import { schemaTypes } from '$lib/schemaTypes';
+import { schemaTypes } from '${libImport(kit, 'schemaTypes/index', 'src/lib/aphex.client.ts')}';
 
 export const aphexClient: AphexClientConfig = {
 	schemas: schemaTypes,
@@ -147,6 +179,44 @@ export default defineConfig({
 	out: './drizzle'
 });
 `;
+
+/** The variables aphex.config.ts reads. */
+export function envKeys(choices: InitChoices): string[] {
+	return envEntries(choices, '', '').map(([key]) => key);
+}
+
+const envDescriptions: Record<string, string> = {
+	DATABASE_URL: 'Where Aphex keeps its content',
+	AUTH_SECRET: 'Signs sessions. Generate with `openssl rand -base64 32`',
+	AUTH_URL: 'Address of the site, for sign-in links',
+	S3_BUCKET: 'Bucket for uploads',
+	S3_ENDPOINT: 'S3-compatible endpoint',
+	S3_ACCESS_KEY_ID: 'S3 access key',
+	S3_SECRET_ACCESS_KEY: 'S3 secret key',
+	S3_PUBLIC_URL: 'Public address of the bucket',
+	RESEND_API_KEY: 'Resend API key',
+	EMAIL_FROM: 'Sender, such as `My App <hello@example.com>`'
+};
+
+/**
+ * Kit 3's `src/env.ts`, declaring the variables Aphex reads. Kit checks them when the
+ * app starts and during `vite build`, so each may be unset: a build needs no secrets,
+ * and Aphex says which one is missing on the first request, as it does on Kit 2.
+ */
+export function envModule(choices: InitChoices): string {
+	const lines = envKeys(choices).map(
+		(key) => `\t${key}: { schema: optional, description: ${quote(envDescriptions[key] ?? key)} }`
+	);
+	return `import { defineEnvVars } from '@sveltejs/kit/env';
+
+// Unset is allowed, so \`vite build\` runs without them. Aphex checks them on the first request.
+const optional = (value: string | undefined) => value;
+
+export const variables = defineEnvVars({
+${lines.join(',\n')}
+});
+`;
+}
 
 /** `.env` keys, in order, with the value a fresh app should start from. */
 export function envEntries(

@@ -90,9 +90,9 @@ export async function runUpgrade(cwd: string, options: InitOptions): Promise<voi
 	);
 
 	const app = detectApp(cwd);
-	if (app.kitMajor !== undefined && app.kitMajor >= 3) {
+	if (app.kitMajor !== undefined && app.kitMajor > 3) {
 		p.log.error(
-			`This app uses SvelteKit ${app.kitVersion}. The embedded admin supports SvelteKit 2 for now.`
+			`This app uses SvelteKit ${app.kitVersion}. The embedded admin supports SvelteKit 2 and 3 so far.`
 		);
 		p.outro(pc.red('Nothing was changed.'));
 		process.exit(1);

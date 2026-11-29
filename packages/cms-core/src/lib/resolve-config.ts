@@ -48,6 +48,8 @@ function connectOnce(
  */
 export async function isBuilding(): Promise<boolean> {
 	try {
+		// `$app/environment`, not Kit 3's `$app/env`: Kit 2 before 2.63 has no `$app/env`,
+		// and a build there fails on the import. Kit 3 warns about it once in dev.
 		return (await import('$app/environment')).building;
 	} catch {
 		return false;

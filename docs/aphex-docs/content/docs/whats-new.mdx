@@ -34,6 +34,16 @@ The short version: **your app no longer holds a copy of the admin.** Core serves
 - Fieldsets, a searchable "add item" dialog, inherited values, a "/" menu in rich text, server-side search in reference pickers.
 - **Weak references** (`weak: true`): a page can be published while a page it links to is a draft, so pages that link to each other can both go live. Publish asks first. See [References](/schemas/reference).
 - A document that's still referenced isn't deleted without asking.
+- Publishing a document whose references are still drafts says which ones to publish first, in the admin and as a `409` from the API.
+- **Object types as field types.** A field can be typed with a registered object type (`{ name: 'cta', type: 'button' }`), as in Sanity, and type generation names it. See [Reusing object schemas](/schemas/object#reusing-object-schemas).
+
+### SvelteKit 3
+
+- Aphex runs on **SvelteKit 3** as well as 2 (2.53 or newer). `pnpm create aphex` in a new `npx sv create` app writes the Kit 3 setup: `src/env.ts`, `#lib` imports. See [Add to an Existing App](/add-to-existing-app#sveltekit-3).
+
+### Running at scale
+
+- **[`@aphexcms/redis-adapter`](/configuration#redis)** shares the cache and every rate limit between instances, so a publish on one clears it for all, and a limit can't be dodged by landing on another. Redis being down never fails a request. See [Running more than one instance](/deployment/operations#running-more-than-one-instance).
 
 ### Sign-in
 
@@ -85,7 +95,7 @@ It deletes about 60 files. Commit first, run `pnpm create aphex --dry-run` to se
 ## Upgrade
 
 1. Commit or stash your work.
-2. `pnpm create aphex --dry-run` in your app, to see what it will delete, create and change.
+2. `pnpm create aphex --dry-run` in your app, to see what it will delete, create and change. It checks Vite, the Svelte plugin and Tailwind first, and offers to upgrade them.
 3. `pnpm create aphex` to do it and install the new packages.
 4. Work through the [Migration Guide](/migration-guide), which lists every breaking change with how to find and fix it, then [check the upgrade](/upgrading-to-embedded-admin#check-after-upgrading).
 

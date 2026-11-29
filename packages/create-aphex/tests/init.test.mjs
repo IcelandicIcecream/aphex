@@ -11,7 +11,12 @@ import {
 	patchHooks,
 	patchViteConfig
 } from '../dist/init/patch.js';
-import { detectApp, findBlockers, findUpgrades, rootLayoutWrapsAdmin } from '../dist/init/detect.js';
+import {
+	detectApp,
+	findBlockers,
+	findUpgrades,
+	rootLayoutWrapsAdmin
+} from '../dist/init/detect.js';
 import { buildPlan } from '../dist/init/plan.js';
 import { aphexConfig, titleFromName } from '../dist/init/templates.js';
 
@@ -280,7 +285,10 @@ test('upgrades: Vite and Tailwind 3 are offered as commands, in the app’s pack
 	const upgrades = findUpgrades(app);
 	assert.deepEqual(
 		upgrades.map((u) => u.command.join(' ')),
-		['pnpm add -D vite@^8 @sveltejs/vite-plugin-svelte@^7 @sveltejs/kit@^2.70', 'pnpm exec @tailwindcss/upgrade']
+		[
+			'pnpm add -D vite@^8 @sveltejs/vite-plugin-svelte@^7 @sveltejs/kit@^2.70',
+			'pnpm exec @tailwindcss/upgrade'
+		]
 	);
 	// Every upgrade is one of the blockers, so clearing them clears those.
 	const blockers = findBlockers(app);

@@ -58,7 +58,7 @@ async function enforceRateLimits(
 	checks: Array<{ limiter: RateLimiter; key: string }>
 ) {
 	let retryAfter = 0;
-	const cache = c.var.aphexCMS?.config.cache;
+	const cache = c.var.aphexCMS?.config?.cache;
 	for (const { limiter, key } of checks) {
 		const result = await limiter.consume(key, cache);
 		if (!result.allowed) retryAfter = Math.max(retryAfter, result.retryAfterSeconds);

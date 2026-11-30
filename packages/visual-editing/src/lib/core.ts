@@ -153,28 +153,35 @@ export function enableAphexPreview(options: AphexPreviewOptions = {}): () => voi
 	overlay.appendChild(label);
 	document.body.appendChild(overlay);
 
+	// What each scan wrote, so the next one starts clean. The page keeps its elements
+	// when the document changes (a keyed list reuses a block's DOM when a block is
+	// inserted above it), so a stamp left in place would keep the old position and
+	// open the wrong row. Only these are cleared: an element's own edit attributes,
+	// set by the page, are never touched.
+	const stamped = new Map<HTMLElement, string[]>();
+
+	function clearStamps() {
+		for (const [el, keys] of stamped) for (const key of keys) delete el.dataset[key];
+		stamped.clear();
+	}
+
 	// Stamp decoded navigation data onto an element (only if not already set, so the
-	// first/outermost source wins and re-scans stay idempotent).
+	// page's own attributes and the first/outermost source in a scan win).
 	function stamp(el: HTMLElement, decoded: NonNullable<ReturnType<typeof stegaDecode>>) {
-		if (!el.dataset.aphexField) el.dataset.aphexField = decoded.field;
-		if (decoded.blockIndex != null && !el.dataset.aphexBlockIndex) {
-			el.dataset.aphexBlockIndex = String(decoded.blockIndex);
-		}
-		if (decoded.blockKey && !el.dataset.aphexBlockKey) {
-			el.dataset.aphexBlockKey = decoded.blockKey;
-		}
-		if (decoded.arrayIndex != null && !el.dataset.aphexArrayIndex) {
-			el.dataset.aphexArrayIndex = String(decoded.arrayIndex);
-		}
-		if (decoded.objectPath && !el.dataset.aphexObjectPath) {
-			el.dataset.aphexObjectPath = decoded.objectPath;
-		}
-		if (decoded.documentId && !el.dataset.aphexDocumentId) {
-			el.dataset.aphexDocumentId = decoded.documentId;
-		}
-		if (decoded.documentType && !el.dataset.aphexDocumentType) {
-			el.dataset.aphexDocumentType = decoded.documentType;
-		}
+		const set = (key: string, value: string | number | null | undefined) => {
+			if (value == null || value === '' || el.dataset[key]) return;
+			el.dataset[key] = String(value);
+			const keys = stamped.get(el);
+			if (keys) keys.push(key);
+			else stamped.set(el, [key]);
+		};
+		set('aphexField', decoded.field);
+		set('aphexBlockIndex', decoded.blockIndex);
+		set('aphexBlockKey', decoded.blockKey);
+		set('aphexArrayIndex', decoded.arrayIndex);
+		set('aphexObjectPath', decoded.objectPath);
+		set('aphexDocumentId', decoded.documentId);
+		set('aphexDocumentType', decoded.documentType);
 	}
 
 	// Stega rides in two places: text node content, and a few attributes carrying human
@@ -189,6 +196,7 @@ export function enableAphexPreview(options: AphexPreviewOptions = {}): () => voi
 	// Walk text nodes + scan attributes for stega markers and stamp navigation data.
 	function scanStega() {
 		if (!stega) return;
+		clearStamps();
 		const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 		let node: Node | null;
 		while ((node = walker.nextNode())) {

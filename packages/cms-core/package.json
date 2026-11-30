@@ -115,6 +115,7 @@
 		"dayjs": "^1.11.19",
 		"dompurify": "^3.4.12",
 		"esbuild": "^0.27.0",
+		"esm-env": "^1.2.2",
 		"graphql": "^16.12.0",
 		"graphql-yoga": "^5.16.2",
 		"hono": "^4.12.34",

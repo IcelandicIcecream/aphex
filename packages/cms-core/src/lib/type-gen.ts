@@ -244,10 +244,12 @@ export function fieldWriteShape(field: Field, schemas: SchemaType[]): string {
 }
 
 /**
- * Determine if a field is optional based on validation rules
+ * Whether a field may be absent from stored data. A required field is optional
+ * too when it can be hidden: validation skips a hidden field (`isFieldVisible`),
+ * so a document saved while it was hidden doesn't have it.
  */
 function isFieldOptional(field: Field): boolean {
-	return !isFieldRequired(field);
+	return !isFieldRequired(field) || field.hidden !== undefined;
 }
 
 // ============================================================================

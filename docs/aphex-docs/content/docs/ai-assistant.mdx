@@ -25,7 +25,7 @@ import { createOpenAIAdapter } from '@aphexcms/ai-openai';
 import { env } from '$env/dynamic/private';
 
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient, // schemas and plugins, from src/lib/aphex.client.ts
 	database: db,
 
 	aiProvider: env.OPENAI_API_KEY ? createOpenAIAdapter({ apiKey: env.OPENAI_API_KEY }) : null,

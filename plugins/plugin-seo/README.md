@@ -11,22 +11,25 @@ built-in: the engine ships the primitives, SEO composes on top of them.
 pnpm add @aphexcms/plugin-seo
 ```
 
-Register it once in your client-safe plugin registry (`src/lib/plugins.ts`):
+List it once, in `plugins` in `src/lib/aphex.client.ts`. The admin reads it there, and `aphex.config.ts` reads it from that file (`client: aphexClient`), so the engine and the admin both run it:
 
-```ts
+```ts title="src/lib/aphex.client.ts"
 import { seoPlugin } from '@aphexcms/plugin-seo';
 
-export const plugins = [
-	seoPlugin({
-		collections: ['blog_post', 'author'] // auto-enable SEO on these document types
-	})
-];
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [
+		seoPlugin({
+			collections: ['blog_post', 'author'] // auto-enable SEO on these document types
+		})
+	],
+	adminAuthClient
+};
 ```
 
-Because this plugin contributes an `aphex/schema/transform` part (when
-`collections` is set), it must be registered on **both** planes — the client
-registry above **and** `aphex.config.ts`, which both import `src/lib/plugins.ts`.
-See the [Plugins guide](https://aphexcms.com/docs/plugins) for the two-plane rule.
+The engine needs its schema transform and the admin its fields and tools, which is why one list
+serves both. These options load in the browser too, so keep keys out of them: see the
+[Plugins guide](https://aphexcms.com/docs/plugins).
 
 ## What you get
 
@@ -227,18 +230,18 @@ Pass your plugin registry as the third argument:
 
 ```jsonc
 // package.json
-"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts"
+"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts"
 ```
 
 The `aphex()` Vite plugin does this automatically in dev (it passes
-`src/lib/plugins.ts` by default). Without the plugins argument, a `{ type: 'seo' }`
+`src/lib/aphex.client.ts`, or `src/lib/plugins.ts` when an app has one). Without the plugins argument, a `{ type: 'seo' }`
 field generates as `unknown`.
 
 ## Exports
 
 | Import                           | From                          | What                                      |
 | -------------------------------- | ----------------------------- | ----------------------------------------- |
-| `seoPlugin(options)`             | `@aphexcms/plugin-seo`        | The plugin (register in `plugins.ts`)     |
+| `seoPlugin(options)`             | `@aphexcms/plugin-seo`        | The plugin (list in `aphex.client.ts`)    |
 | `SeoPluginOptions`               | `@aphexcms/plugin-seo`        | Options type                              |
 | `seoField(group?)`               | `@aphexcms/plugin-seo/schema` | The reusable SEO object field             |
 | `injectSeoField(schema, group?)` | `@aphexcms/plugin-seo/schema` | Idempotent injector transform             |

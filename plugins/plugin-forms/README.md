@@ -10,23 +10,29 @@ Editor-composed forms for [AphexCMS](https://github.com/IcelandicIcecream/aphex)
 pnpm add @aphexcms/plugin-forms
 ```
 
-```ts title="src/lib/plugins.ts"
+```ts title="src/lib/aphex.client.ts"
 import { formsPlugin } from '@aphexcms/plugin-forms';
 
-export const plugins = [
-	formsPlugin({
-		// Address notification emails come from. Falls back to APHEX_EMAIL_FROM.
-		from: 'Acme <forms@example.com>'
-	})
-];
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [
+		formsPlugin({
+			// Address notification emails come from. Falls back to APHEX_EMAIL_FROM.
+			from: 'Acme <forms@example.com>'
+		})
+	],
+	adminAuthClient
+};
 ```
+
+`aphex.config.ts` reads the list from this file (`client: aphexClient`), so the plugin is listed once.
 
 The plugin is self-contained: it registers its own schemas, its submission endpoint, its admin tool, and its notification consumer. Nothing else in `aphex.config.ts` needs to know it exists.
 
 After adding it, regenerate types with the plugins path as the third argument, or the `form` and `formSubmission` collections stay untyped:
 
 ```bash
-aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts
+aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts
 ```
 
 ## What you get

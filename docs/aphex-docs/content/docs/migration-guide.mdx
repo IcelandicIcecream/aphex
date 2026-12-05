@@ -71,8 +71,8 @@ Before deleting a file, check it for changes of your own, and move each one to i
 
 | Old place (template)                                                                            | What it held                                        | Now                                                                                                                                                                                                    |
 | ----------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `(protected)/admin/+page.svelte`, `<AdminApp schemas>`                                          | The schemas the admin edits                         | `schemas` in `aphex.client.ts`. Still the same `schemaTypes` the server config uses                                                                                                                    |
-| `<AdminApp plugins>`, and `$lib/plugins.ts`                                                     | Plugins                                             | `plugins` in `aphex.client.ts`. Keep `$lib/plugins.ts`: `aphex.config.ts` imports the same array                                                                                                       |
+| `(protected)/admin/+page.svelte`, `<AdminApp schemas>`                                          | The schemas the admin edits                         | `schemas` in `aphex.client.ts`, which `aphex.config.ts` reads with `client: aphexClient`                                                                                                               |
+| `<AdminApp plugins>`, and `$lib/plugins.ts`                                                     | Plugins                                             | `plugins` in `aphex.client.ts`, and `client: aphexClient` in `aphex.config.ts` in place of its `plugins` and `schemaTypes`, so each is listed once                                                     |
 | `<AdminApp blockPreviews>`                                                                      | Previews for custom rich-text blocks                | `blockPreviews` in `aphex.client.ts`                                                                                                                                                                   |
 | `<AdminApp title="Aphex CMS">`                                                                  | The studio's title                                  | `customization.branding.title` in `aphex.config.ts`. `title` in `aphex.client.ts` still exists, but it overrides the server's title, so leave it unset                                                 |
 | `+layout.svelte`, `navItems` / `systemNavItems` / `secondaryNavItems` / `navGroups`             | The sidebar's links                                 | `sidebar` in `aphex.client.ts`. Each tier you set replaces that tier's defaults: Home and View site (`/`) in `navItems`, Activity in `systemNavItems`. To list the document types, see `sidebar.types` |
@@ -138,6 +138,8 @@ export const aphexClient: AphexClientConfig = {
 	}
 };
 ```
+
+Then give `aphex.config.ts` the same lists from here: `client: aphexClient` in place of its `schemaTypes` and `plugins`. Your `$lib/plugins.ts` can stay, or its array can move into this file.
 
 If your app's own `app.css` already includes Tailwind with `@source` lines for `@aphexcms/ui` and `@aphexcms/cms-core`, as the studio app's does, the `admin.css` import is harmless but not needed.
 

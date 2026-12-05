@@ -14,15 +14,19 @@ endpoint; the only thing it deliberately does **not** ship is markup.
 pnpm add @aphexcms/plugin-forms
 ```
 
-```ts title="src/lib/plugins.ts"
+```ts title="src/lib/aphex.client.ts"
 import { formsPlugin } from '@aphexcms/plugin-forms';
 
-export const plugins = [
-	formsPlugin({
-		// Address notification emails are sent from. Falls back to APHEX_EMAIL_FROM.
-		from: 'Acme <forms@example.com>'
-	})
-];
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [
+		formsPlugin({
+			// Address notification emails are sent from. Falls back to APHEX_EMAIL_FROM.
+			from: 'Acme <forms@example.com>'
+		})
+	],
+	adminAuthClient
+};
 ```
 
 ## Submission access
@@ -34,7 +38,7 @@ unpublish operations are blocked; the public submission route is the only normal
 
 To grant a dedicated custom role access, override only the operations it needs:
 
-```ts title="src/lib/plugins.ts"
+```ts title="src/lib/aphex.client.ts"
 formsPlugin({
 	submissionAccess: {
 		read: ['owner', 'admin', 'forms-reviewer'],

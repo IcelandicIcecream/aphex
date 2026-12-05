@@ -39,7 +39,7 @@ export const {
 
 ```ts title="aphex.config.ts"
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient, // schemas and plugins, from src/lib/aphex.client.ts
 	database: db,
 	auth: { provider: authProvider, loginUrl: '/login' }
 });

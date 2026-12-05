@@ -359,12 +359,10 @@ handler (access control, then a proxied read, 1y immutable cache on variants). S
 
 ## Recipe: resolve asset refs in a load function
 
-`depth` resolves **reference fields** (a `reference` pointing at another document). It does **not**
-turn an `image`/`file` field — or an image block buried in Portable Text — into a usable URL,
-because those store an asset ref (`{ _type: 'image', asset: { _type: 'reference', _ref } }`) that
-points at the assets table, not a document.
-
-`assetService.injectAssetUrls` fills them in. Hand it whatever you're about to return:
+An `image` or `file` field, and an image block in Portable Text, stores an asset ref
+(`{ _type: 'image', asset: { _type: 'reference', _ref } }`), not a URL. Read with `depth: 1` or
+more and each one comes back with `url`, `srcset`, `width`, `height` and `alt` filled in, in the
+document and in every document `depth` follows:
 
 ```ts title="src/routes/blog/[slug]/+page.server.ts"
 import { error } from '@sveltejs/kit';
@@ -377,20 +375,18 @@ export const load = async ({ locals, params }) => {
 	const result = await api.collections.post.find(ctx, {
 		where: { slug: { equals: params.slug } },
 		public: true,
-		limit: 1
+		limit: 1,
+		depth: 1
 	});
 
 	const post = result.docs[0];
 	if (!post) error(404, 'Post not found');
-
-	// Walks the whole object, finds every asset ref at any depth — cover image,
-	// image blocks inside Portable Text, images nested in array items — and fills
-	// each one in place. Variadic, so pass as many documents as you have.
-	await locals.aphexCMS.assetService.injectAssetUrls(ctx.organizationId, post);
-
 	return { post };
 };
 ```
+
+For a value that didn't come from a read with `depth`, `assetService.injectAssetUrls(organizationId, ...docs)`
+fills in the same fields, in place.
 
 Then render the field directly, no lookup map to thread through the component tree:
 

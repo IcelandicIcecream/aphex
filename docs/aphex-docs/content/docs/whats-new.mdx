@@ -36,6 +36,8 @@ The short version: **your app no longer holds a copy of the admin.** Core serves
 - A document that's still referenced isn't deleted without asking.
 - Publishing a document whose references are still drafts says which ones to publish first, in the admin and as a `409` from the API.
 - **Object types as field types.** A field can be typed with a registered object type (`{ name: 'cta', type: 'button' }`), as in Sanity, and type generation names it. See [Reusing object schemas](/schemas/object#reusing-object-schemas).
+- **Plugins and schemas are listed once**, in `aphex.client.ts`, which `aphex.config.ts` reads with `client: aphexClient`. A key a plugin needs goes in `pluginSettings` in `aphex.config.ts`, which stays on the server. See [Plugins](/plugins#the-one-place-you-list-them).
+- **Images come with their URLs.** A read with `depth: 1` or more fills in every image's `url`, `srcset`, `width`, `height` and `alt`, as Payload does, so a load function no longer calls `injectAssetUrls` itself. See [Images](/images).
 
 ### SvelteKit 3
 

@@ -4,17 +4,17 @@ description: The complete reference for aphex.config.ts — schemas, adapters, a
 icon: Settings2
 ---
 
-The `aphex.config.ts` file is the central configuration for your Aphex project. It's created by `createCMSConfig()` and wires together your schemas, database, storage, authentication, and email.
+The `aphex.config.ts` file is the central configuration for your Aphex project. It's created by `createCMSConfig()` and wires together your database, storage, authentication and email. It only runs on the server, so it's where keys and passwords go. Your schemas and plugins are listed in `src/lib/aphex.client.ts`, which the admin loads in the browser, and this file reads them from there with `client`.
 
 ```ts title="aphex.config.ts"
 import { createCMSConfig } from '@aphexcms/cms-core/server';
-import { schemaTypes } from '$lib/schemaTypes/index.js';
+import { aphexClient } from './src/lib/aphex.client';
 import { db } from '$lib/server/db/index.js';
 import { authProvider } from '$lib/server/auth/index.js';
 import { email } from '$lib/server/email/index.js';
 
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient,
 	database: db,
 	email,
 	auth: {
@@ -35,41 +35,82 @@ export default createCMSConfig({
 
 ## Options
 
-| Option              | Type                        | Required | Default          | Description                                                         |
-| ------------------- | --------------------------- | -------- | ---------------- | ------------------------------------------------------------------- |
-| `schemaTypes`       | `SchemaType[]`              | Yes      | —                | Your content schemas (document and object types).                   |
-| `database`          | `DatabaseAdapter`           | Yes      | —                | Database adapter instance.                                          |
-| `storage`           | `StorageAdapter \| null`    | No       | Local filesystem | Storage adapter for file uploads.                                   |
-| `images`            | `object \| null`            | No       | Enabled          | Responsive image derivatives. `null` disables them.                 |
-| `upload`            | `object`                    | No       | 10 MB, proxied   | Upload size ceiling and direct-to-storage transport.                |
-| `signedDownloads`   | `object`                    | No       | —                | Serve selected assets as a signed-URL redirect instead of proxying. |
-| `email`             | `EmailAdapter \| null`      | No       | `null`           | Email adapter for sending emails.                                   |
-| `cache`             | `CacheAdapter \| null`      | No       | `null`           | Cache adapter for published-perspective reads.                      |
-| `auth`              | `object`                    | No       | —                | Authentication configuration.                                       |
-| `graphql`           | `boolean \| GraphQLConfig`  | No       | `true`           | GraphQL API configuration.                                          |
-| `versioning`        | `object`                    | No       | —                | Document version history options.                                   |
-| `api`               | `(app: Hono) => void`       | No       | —                | Register custom HTTP routes / middleware on the built-in Hono app.  |
-| `aiProvider`        | `AIProviderAdapter \| null` | No       | `null`           | Model backend for the in-admin agent. Omit to leave the agent off.  |
-| `agentModel`        | `string`                    | No       | —                | Model id the agent calls. Required when `aiProvider` is set.        |
-| `agentSystemPrompt` | `string`                    | No       | built-in         | Replaces the default agent system prompt.                           |
-| `customization`     | `object`                    | No       | —                | Branding and theme options.                                         |
-| `logLevel`          | `string`                    | No       | auto             | `'debug'` in dev, `'warn'` in prod.                                 |
-| `security`          | `object`                    | No       | —                | Security options (asset signing).                                   |
+| Option                      | Type                        | Required | Default          | Description                                                            |
+| --------------------------- | --------------------------- | -------- | ---------------- | ---------------------------------------------------------------------- |
+| `client`                    | `AphexClientConfig`         | Yes\*    | —                | `aphexClient` from `src/lib/aphex.client.ts`: its schemas and plugins. |
+| `schemaTypes`               | `SchemaType[]`              | No\*     | from `client`    | Your content schemas. Only when not given by `client`.                 |
+| `plugins`                   | `CMSPlugin[]`               | No       | from `client`    | Plugins. Only when not given by `client`.                              |
+| `pluginSettings`            | `object`                    | No       | —                | Plugin settings for the whole deployment, such as shared keys.         |
+| `database`                  | `DatabaseAdapter`           | Yes      | —                | Database adapter instance.                                             |
+| `storage`                   | `StorageAdapter \| null`    | No       | Local filesystem | Storage adapter for file uploads.                                      |
+| `images`                    | `object \| null`            | No       | Enabled          | Responsive image derivatives. `null` disables them.                    |
+| `upload`                    | `object`                    | No       | 10 MB, proxied   | Upload size ceiling and direct-to-storage transport.                   |
+| `signedDownloads`           | `object`                    | No       | —                | Serve selected assets as a signed-URL redirect instead of proxying.    |
+| `email`                     | `EmailAdapter \| null`      | No       | `null`           | Email adapter for sending emails.                                      |
+| `cache`                     | `CacheAdapter \| null`      | No       | `null`           | Cache adapter for published-perspective reads.                         |
+| `auth`                      | `object`                    | No       | —                | Authentication configuration.                                          |
+| `graphql`                   | `boolean \| GraphQLConfig`  | No       | `true`           | GraphQL API configuration.                                             |
+| `versioning`                | `object`                    | No       | —                | Document version history options.                                      |
+| `api`                       | `(app: Hono) => void`       | No       | —                | Register custom HTTP routes / middleware on the built-in Hono app.     |
+| `aiProvider`                | `AIProviderAdapter \| null` | No       | `null`           | Model backend for the in-admin agent. Omit to leave the agent off.     |
+| `agentModel`                | `string`                    | No       | —                | Model id the agent calls. Required when `aiProvider` is set.           |
+| `agentSystemPrompt`         | `string`                    | No       | built-in         | Replaces the default agent system prompt.                              |
+| `customization`             | `object`                    | No       | —                | Branding and theme options.                                            |
+| `logLevel`                  | `string`                    | No       | auto             | `'debug'` in dev, `'warn'` in prod.                                    |
+| `security`                  | `object`                    | No       | —                | Security options (asset signing).                                      |
+| `allowOrganizationCreation` | `boolean`                   | No       | `true`           | `false` for an app that is one site: no one can add an organization.   |
 
-## schemaTypes
+\* One of `client` or `schemaTypes`.
 
-An array of `SchemaType` objects defining your content model. Each schema is either a `document` (top-level collection) or an `object` (reusable nested structure).
+## client
 
-```ts
-import { schemaTypes } from '$lib/schemaTypes/index.js';
+Your schemas and plugins, listed once. The admin needs them in the browser and the engine needs them on the server. The browser can't load this file, but the server can load `aphex.client.ts`, so they're listed there and this file reads them:
+
+```ts title="src/lib/aphex.client.ts"
+import type { AphexClientConfig } from '@aphexcms/cms-core/client';
+import { adminAuthClient } from '@aphexcms/auth/client';
+import { seoPlugin } from '@aphexcms/plugin-seo';
+import { schemaTypes } from '$lib/schemaTypes';
+
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [seoPlugin({ collections: ['post'] })],
+	adminAuthClient
+};
+```
+
+```ts title="aphex.config.ts"
+import { aphexClient } from './src/lib/aphex.client';
 
 createCMSConfig({
-	schemaTypes
+	client: aphexClient
 	// ...
 });
 ```
 
+`aphex.client.ts` also loads in the browser, so a plugin's options there are for settings that may be public. A key or password goes in [`pluginSettings`](#pluginsettings), or in the plugin's own settings page.
+
+Older apps list `schemaTypes` and `plugins` in this file as well as in `aphex.client.ts`. That still works. In dev, Aphex warns when the two lists differ, since the engine would then run plugins the admin doesn't show.
+
+## schemaTypes
+
+An array of `SchemaType` objects defining your content model. Each schema is either a `document` (top-level collection) or an `object` (reusable nested structure). Usually given by [`client`](#client); listed here, it's used instead.
+
 Schemas are registered in the database on first startup and re-synced when they change during development. The `aphex()` Vite plugin (from `@aphexcms/cms-core/vite`, included in the template's `vite.config.ts`) watches `aphex.config.ts` and `src/lib/schemaTypes/**` and hot-swaps the engine config in place — the dev server keeps running, only the schema map updates. See [Schemas](/schemas) for the full schema reference.
+
+## pluginSettings
+
+Settings for plugins that hold for the whole deployment, by plugin id. It's where a key every organization shares goes, such as one Stripe account for the platform, because this file only runs on the server:
+
+```ts title="aphex.config.ts"
+createCMSConfig({
+	pluginSettings: {
+		stripe: { secretKey: env.STRIPE_SECRET_KEY }
+	}
+});
+```
+
+The plugin's server code gets these as its settings. An organization that saves its own value on the plugin's settings page uses that one instead. A secret set here shows as set on that page, never as its value, and isn't stored.
 
 ## database
 
@@ -655,6 +696,18 @@ createCMSConfig({
 Mint links with `signAssetUrl` from `@aphexcms/cms-core/server`; see
 [Private assets](/storage#private-assets) for the full flow. Without this secret, signing is a
 no-op and verification always fails, so private assets stay reachable only with a session.
+
+## allowOrganizationCreation
+
+Set it to `false` when the app is one site or one workspace. The first account still gets its organization, but no one can add another, super admins included. The admin then shows no "Create organization" (in the organization switcher, God Mode and the invitations page), and `POST /api/organizations` answers 403. Members, roles and invitations work as before.
+
+```ts
+createCMSConfig({
+	allowOrganizationCreation: false
+});
+```
+
+With it on (the default), who may create one is God Mode's setting.
 
 ## aiProvider
 

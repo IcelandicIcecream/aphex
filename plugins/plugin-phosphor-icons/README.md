@@ -3,7 +3,7 @@
 An `icon` field for AphexCMS: a searchable picker of [Phosphor](https://phosphoricons.com)'s 1,512 icons in six weights, and a component that draws the chosen icon.
 
 ```ts
-// aphex.config.ts (and aphex.client.ts, if your plugins list is shared)
+// src/lib/aphex.client.ts, which aphex.config.ts reads (`client: aphexClient`)
 import { phosphorIconsPlugin } from '@aphexcms/plugin-phosphor-icons';
 plugins: [phosphorIconsPlugin()];
 

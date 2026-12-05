@@ -107,10 +107,11 @@ import { dev } from '$app/environment';
 import { createCMSConfig } from '@aphexcms/cms-core/server';
 import { aphexAuth } from '@aphexcms/auth';
 import { sqliteAdapter } from '@aphexcms/sqlite-adapter';
-import { schemaTypes } from './src/lib/schemaTypes';
+import { aphexClient } from './src/lib/aphex.client';
 
 export default createCMSConfig({
-	schemaTypes,
+	// Schemas and plugins are listed once, in src/lib/aphex.client.ts (below).
+	client: aphexClient,
 	database: sqliteAdapter({ url: env.DATABASE_URL }),
 	auth: aphexAuth({ secret: env.AUTH_SECRET, baseURL: env.AUTH_URL }),
 	jobs: { embedded: dev },
@@ -212,7 +213,7 @@ You don't need route files for `/api` or `/media`, because the hook answers them
 
 ### Client config
 
-The admin's browser side needs your schemas and an auth client, so it has its own small config:
+The admin's browser side needs your schemas, your plugins and an auth client. They're listed here, and `aphex.config.ts` reads the schemas and plugins from this file, so each is listed once:
 
 ```ts title="src/lib/aphex.client.ts"
 import type { AphexClientConfig } from '@aphexcms/cms-core/client';
@@ -221,9 +222,12 @@ import { schemaTypes } from '$lib/schemaTypes';
 
 export const aphexClient: AphexClientConfig = {
 	schemas: schemaTypes,
+	plugins: [],
 	adminAuthClient
 };
 ```
+
+This file also loads in the browser. Keep keys and passwords out of it: a plugin's go in [`pluginSettings`](/configuration#pluginsettings) in `aphex.config.ts`.
 
 ## 7. Run it
 

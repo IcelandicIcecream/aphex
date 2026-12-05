@@ -50,7 +50,7 @@ An image field stores a _reference_ to the assets table, not a URL:
 { _type: 'image', asset: { _type: 'reference', _ref: 'asset-id' } }
 ```
 
-`depth` resolves **reference fields** (one document pointing at another) — it does **not** turn an image field into a usable URL. For that, call `assetService.injectAssetUrls` and hand it whatever you're about to return:
+Read with `depth: 1` or more and every image in the result comes back with its URLs, as Payload's upload fields do: the document's own, the ones in its Portable Text and arrays, and the ones in each document `depth` follows.
 
 ```ts title="src/routes/blog/[slug]/+page.server.ts"
 import { error } from '@sveltejs/kit';
@@ -63,22 +63,19 @@ export const load = async ({ locals, params }) => {
 	const result = await api.collections.post.find(ctx, {
 		where: { 'slug.current': { equals: params.slug } },
 		perspective: 'published',
-		limit: 1
+		limit: 1,
+		depth: 1
 	});
 
 	const post = result.docs[0];
 	if (!post) error(404, 'Post not found');
-
-	// Walks the whole object, finds every asset ref at any depth — cover image,
-	// image blocks inside Portable Text, images nested in array items — and fills
-	// each one in place. Variadic: pass as many documents as you have.
-	await locals.aphexCMS.assetService.injectAssetUrls(ctx.organizationId, post);
-
 	return { post };
 };
 ```
 
-This injects everything the pipeline produces — `url`, `srcset`, `width`, `height`, default `alt` — onto each image field in place, so you render the field directly with no lookup map threaded through your components.
+At depth 0 an image is the stored ref alone. For a value that didn't come from a read with `depth` (a document you built yourself, or one from an older load function), `assetService.injectAssetUrls(organizationId, ...docs)` does the same thing in place.
+
+Either way, this fills in everything the pipeline produces — `url`, `srcset`, `width`, `height`, default `alt` — onto each image field in place, so you render the field directly with no lookup map threaded through your components.
 
 <Callout type="warn">
 	Don't hand-roll a `{ ref: url }` resolver. It throws away `srcset`/`width`/`height` **silently** —
@@ -107,7 +104,7 @@ This injects everything the pipeline produces — `url`, `srcset`, `width`, `hei
 
 | Prop       | Type              | Notes                                                                                     |
 | ---------- | ----------------- | ----------------------------------------------------------------------------------------- |
-| `value`    | image field value | After `injectAssetUrls`. Renders nothing if there's no resolved url.                      |
+| `value`    | image field value | Read with `depth: 1` or more. Renders nothing if there's no resolved url.                 |
 | `alt`      | `string`          | Overrides the asset's alt. Precedence: prop → asset → `''`, so `alt=""` means decorative. |
 | `sizes`    | `string`          | The rendered width hint. Defaults to `100vw` — almost always wrong, set it (see below).   |
 | `priority` | `boolean`         | Switches off lazy loading and raises fetch priority. For the LCP image only.              |

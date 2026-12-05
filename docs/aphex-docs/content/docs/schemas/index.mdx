@@ -179,11 +179,22 @@ export const schemaTypes = [
 ];
 ```
 
+List them in `src/lib/aphex.client.ts`. The admin reads them there, and `aphex.config.ts` reads them from that file with `client`, so they're listed once:
+
+```ts title="src/lib/aphex.client.ts"
+import { schemaTypes } from '$lib/schemaTypes';
+
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	adminAuthClient
+};
+```
+
 ```ts title="aphex.config.ts"
-import { schemaTypes } from '$lib/schemaTypes/index.js';
+import { aphexClient } from './src/lib/aphex.client';
 
 export default createCMSConfig({
-	schemaTypes
+	client: aphexClient
 	// ...
 });
 ```

@@ -118,11 +118,11 @@ Resolve an image field to `{ src, alt }` in one call — destructure it:
 const { src, alt } = $derived(ve.image(post.coverImage));
 ```
 
-Both read `image.asset.url` / `image.asset.alt`, which are populated before render — on the server by `injectAssetUrls` (see below), and in preview by the editor injecting them into the pushed document. So the same call works for SSR _and_ for a newly-added or swapped image in preview (rendered immediately, before it's even saved). `alt` is the effective alt: a per-placement override if set, otherwise the asset's default. `src` is `null` when the image is unset.
+Both read `image.asset.url` / `image.asset.alt`, which are populated before render — on the server by a read with `depth: 1` or more (see below), and in preview by the editor injecting them into the pushed document. So the same call works for SSR _and_ for a newly-added or swapped image in preview (rendered immediately, before it's even saved). `alt` is the effective alt: a per-placement override if set, otherwise the asset's default. `src` is `null` when the image is unset.
 
 ### Hydrating images on the server
 
-Aphex asset URLs aren't derivable from the `_ref` alone, so a document loaded from the API has no URLs on its image fields yet. Call `assetService.injectAssetUrls` in your `load` to resolve every image in one batch and inject `asset.url`/`asset.alt` in place — then the page reads them with `ve.image`, with no side-channel data to thread through components.
+Aphex asset URLs aren't derivable from the `_ref` alone, so a document read at depth 0 has no URLs on its image fields. Read with `depth: 1` or more and every image comes back with `asset.url`/`asset.alt` filled in, looked up in one batch, so the page reads them with `ve.image` and no side-channel data to thread through components.
 
 Here's a complete public-route load using only the engine's server APIs (`locals.aphexCMS` is the services bundle injected by the CMS hook):
 
@@ -151,19 +151,18 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 
 	const { docs } = await cms.localAPI.collections.blog_post.find(context, {
 		where: { slug: { equals: params.slug } },
-		limit: 1
+		limit: 1,
+		// Follows references, and gives every image (cover, inline images, SEO image) its URL.
+		depth: 1
 	});
 	const post = docs[0];
 	if (!post) error(404, 'Post not found');
-
-	// Walks the whole document — cover, inline images, SEO image — no field list to maintain.
-	await cms.assetService.injectAssetUrls(org.id, post);
 
 	return { post };
 };
 ```
 
-`injectAssetUrls` is variadic, so hydrate several documents (a post plus its resolved author, a list of cards) in a single de-duped batch: `cms.assetService.injectAssetUrls(org.id, author, ...posts)`.
+For documents that didn't come from a read with `depth`, `cms.assetService.injectAssetUrls(org.id, author, ...posts)` does the same in place, in one de-duped batch.
 
 <Callout>
 	This is the same walk the editor runs client-side on the live document, so SSR and preview produce

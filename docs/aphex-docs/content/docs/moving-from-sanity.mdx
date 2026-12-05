@@ -99,29 +99,28 @@ export const load = async ({ locals, params }) => {
 	});
 	const post = docs[0];
 	if (!post) error(404, 'Post not found');
-	await locals.aphexCMS.assetService.injectAssetUrls(context.organizationId, post);
 	return { post };
 };
 ```
 
-| GROQ                                             | Aphex                                                                                                           |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `*[_type == "post" && slug.current == $slug][0]` | `find(context, { where: { slug: { equals: slug } }, limit: 1 })`                                                |
-| `author->`, `categories[]->`                     | `depth: 1` (or `2` for references inside those)                                                                 |
-| `mainImage { asset-> }`, `@sanity/image-url`     | `injectAssetUrls`, then `imageUrlBuilder()` from `@aphexcms/cms-core` or [`<Image>`](/frontend#image-rendering) |
-| `order(publishedAt desc)`                        | `sort: '-publishedOn'`                                                                                          |
-| `[0...10]`, `[$start...$end]`                    | `limit` and `offset`                                                                                            |
-| `count(*[...])`                                  | the result's `totalDocs`, or `count(context, { where })`                                                        |
-| `[title, excerpt] match $q`                      | `or: [{ title: { contains: q } }, { excerpt: { contains: q } }]`                                                |
-| `$slug in categories[]->slug`                    | No operator for this yet: filter the results in code                                                            |
-| `_id`, `_updatedAt`                              | `id`, `_meta.updatedAt`                                                                                         |
-| `!(_id in path("drafts.**"))`                    | Not needed: the context reads published content outside the preview                                             |
-| `slug.current`                                   | `slug`                                                                                                          |
-| `stegaClean` from `@sanity/client/stega`         | `stegaClean` from `@aphexcms/visual-editing`                                                                    |
+| GROQ                                             | Aphex                                                                                                    |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `*[_type == "post" && slug.current == $slug][0]` | `find(context, { where: { slug: { equals: slug } }, limit: 1 })`                                         |
+| `author->`, `categories[]->`                     | `depth: 1` (or `2` for references inside those)                                                          |
+| `mainImage { asset-> }`, `@sanity/image-url`     | `depth: 1`, then `imageUrlBuilder()` from `@aphexcms/cms-core` or [`<Image>`](/frontend#image-rendering) |
+| `order(publishedAt desc)`                        | `sort: '-publishedOn'`                                                                                   |
+| `[0...10]`, `[$start...$end]`                    | `limit` and `offset`                                                                                     |
+| `count(*[...])`                                  | the result's `totalDocs`, or `count(context, { where })`                                                 |
+| `[title, excerpt] match $q`                      | `or: [{ title: { contains: q } }, { excerpt: { contains: q } }]`                                         |
+| `$slug in categories[]->slug`                    | No operator for this yet: filter the results in code                                                     |
+| `_id`, `_updatedAt`                              | `id`, `_meta.updatedAt`                                                                                  |
+| `!(_id in path("drafts.**"))`                    | Not needed: the context reads published content outside the preview                                      |
+| `slug.current`                                   | `slug`                                                                                                   |
+| `stegaClean` from `@sanity/client/stega`         | `stegaClean` from `@aphexcms/visual-editing`                                                             |
 
 A followed reference comes back as the document itself, `{ id, ...fields, _meta }`. One that isn't published, or that the reader can't see, stays `{ _type: 'reference', _ref }`, so check for `_ref` before using it.
 
-**Images.** Sanity components usually read `image.asset._ref` and build a CDN URL from it. After `injectAssetUrls`, an Aphex image carries its own URLs, so pass the whole image value to your helper instead of its `_ref`. Search for these, as each one is a picture that goes missing without an error:
+**Images.** Sanity components usually read `image.asset._ref` and build a CDN URL from it. Read with `depth: 1` or more, an Aphex image carries its own URLs, so pass the whole image value to your helper instead of its `_ref`. Search for these, as each one is a picture that goes missing without an error:
 
 ```bash
 grep -rnE "asset\._ref|asset->|urlFor\(|imageUrlBuilder\(" src

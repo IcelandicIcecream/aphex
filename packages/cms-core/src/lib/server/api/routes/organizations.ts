@@ -81,6 +81,18 @@ export const organizationsRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 					);
 				}
 
+				// An app that is one site turns creation off for everyone, super admins included.
+				if (c.var.aphexCMS.config?.allowOrganizationCreation === false) {
+					return c.json(
+						{
+							success: false,
+							error: 'Forbidden',
+							message: 'Organizations can’t be created on this site'
+						},
+						403
+					);
+				}
+
 				const isSuperAdmin = auth.user.role === 'super_admin';
 				if (!isSuperAdmin) {
 					const { allowUserOrgCreation } = await databaseAdapter.getInstanceSettings();

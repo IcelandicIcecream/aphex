@@ -216,6 +216,22 @@ describe('POST /organizations', () => {
 		expect(res.status).toBe(403);
 	});
 
+	it('403 for everyone, super admins too, when the app turns creation off', async () => {
+		const cms = buildFakeCMS({ orgs: [] });
+		cms.config = { ...cms.config, allowOrganizationCreation: false };
+		const create = vi.spyOn(cms.databaseAdapter, 'createOrganization');
+		const res = await makeApp().fetch(
+			new Request('http://localhost/organizations', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ name: 'Second', slug: 'second' })
+			}),
+			buildEnv(cms, { role: 'super_admin' }) as any
+		);
+		expect(res.status).toBe(403);
+		expect(create).not.toHaveBeenCalled();
+	});
+
 	it('409 when slug already exists', async () => {
 		const cms = buildFakeCMS();
 		const res = await makeApp().fetch(

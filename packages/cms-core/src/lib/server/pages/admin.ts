@@ -346,6 +346,7 @@ async function loadView(event: AdminLoadEvent): Promise<AdminViewData> {
 					)
 				),
 				allowUserOrgCreation: instanceSettings.allowUserOrgCreation ?? false,
+				canCreate: event.locals.aphexCMS.config.allowOrganizationCreation !== false,
 				features: await loadGodModeFeatures(event.locals, organizations)
 			};
 		}
@@ -495,6 +496,7 @@ async function canCreateOrganization(
 	locals: App.Locals,
 	auth: { user: CMSUser }
 ): Promise<boolean> {
+	if (locals.aphexCMS.config.allowOrganizationCreation === false) return false;
 	if (auth.user.role === 'super_admin') return true;
 	const settings = await locals.aphexCMS.databaseAdapter.getInstanceSettings();
 	return settings.allowUserOrgCreation ?? false;

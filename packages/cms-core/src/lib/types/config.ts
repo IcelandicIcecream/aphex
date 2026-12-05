@@ -665,6 +665,16 @@ export interface CMSConfig {
 	 */
 	beforeAccountDelete?: (args: { userId: string }) => Promise<void> | void;
 	/**
+	 * Whether organizations can be created after the first one. Default `true`.
+	 *
+	 * `false` is for an app that is one site or one workspace: the first sign-up still
+	 * gets its organization, but nobody, super admins included, can add another. The
+	 * admin hides "Create organization" (the switcher, God Mode, the invitations page)
+	 * and `POST /api/organizations` answers 403. Members, roles and invitations work as
+	 * before. With it on, who may create one is God Mode's setting.
+	 */
+	allowOrganizationCreation?: boolean;
+	/**
 	 * Where an organization's public site lives, for an app that gives each one a
 	 * site. Opt-in: without it, nothing links out. With it, each row in the
 	 * organization lists (yours, and God Mode's) gets a "View site" link that opens

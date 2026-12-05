@@ -99,28 +99,30 @@
 						In this instance
 						<span class="text-muted-foreground ml-1">· {data.organizations.length}</span>
 					</h2>
-					<CreateOrganization />
+					{#if data.canCreate}<CreateOrganization />{/if}
 				</div>
 				<OrganizationsList orgs={data.organizations} features={data.features} canDelete />
 			</div>
 
-			<div class="flex items-center justify-between rounded-lg border p-4">
-				<div class="space-y-0.5">
-					<Label for="prevent-org-creation" class="text-base font-medium">
-						Prevent anyone else from creating an organization.
-					</Label>
-					<p class="text-muted-foreground text-sm">
-						Toggling this on will let only you create organizations. You will have to invite users
-						to new organizations.
-					</p>
+			{#if data.canCreate}
+				<div class="flex items-center justify-between rounded-lg border p-4">
+					<div class="space-y-0.5">
+						<Label for="prevent-org-creation" class="text-base font-medium">
+							Prevent anyone else from creating an organization.
+						</Label>
+						<p class="text-muted-foreground text-sm">
+							Toggling this on will let only you create organizations. You will have to invite users
+							to new organizations.
+						</p>
+					</div>
+					<Switch
+						id="prevent-org-creation"
+						checked={!allowUserOrgCreation}
+						onCheckedChange={(checked) => toggleOrgCreation(!checked)}
+						disabled={saving}
+					/>
 				</div>
-				<Switch
-					id="prevent-org-creation"
-					checked={!allowUserOrgCreation}
-					onCheckedChange={(checked) => toggleOrgCreation(!checked)}
-					disabled={saving}
-				/>
-			</div>
+			{/if}
 		{/if}
 	</div>
 </div>

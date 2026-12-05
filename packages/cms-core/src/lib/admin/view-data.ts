@@ -250,6 +250,8 @@ export type AdminGodModeData =
 			tab: 'organizations';
 			organizations: AdminOrganizationListItem[];
 			allowUserOrgCreation: boolean;
+			/** False when the app turns creation off (`allowOrganizationCreation: false`). */
+			canCreate: boolean;
 			/**
 			 * Features a super admin can switch per organization, when the config can
 			 * store them (`organizationCapabilities.set`); otherwise `null`.

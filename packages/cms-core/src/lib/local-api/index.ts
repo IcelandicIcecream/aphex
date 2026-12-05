@@ -10,7 +10,10 @@ import { VersionService } from '../services/version-service';
 import { ReferencesService } from '../services/references-service';
 import type { FindOptions } from '../types/filters';
 import type { SchemaType } from '../types/schemas';
-import { CollectionAPI, type CallerDocumentReader } from './collection-api';
+import { CollectionAPI, type AssetUrlFiller, type CallerDocumentReader } from './collection-api';
+import { collectAssetRefs, injectAssetData } from '../preview/assets';
+import { resolveAssetRefs } from '../services/asset-urls';
+import { resolveImageConfig, type ImageConfig } from '../images/variants';
 import { createDocumentHookReader } from './hook-reader';
 import { createDocumentLimitGuard, type DocumentLimitGuard } from './limits';
 
@@ -128,7 +131,8 @@ export class LocalAPI {
 					this.config.schemaTypes,
 					this.hookReader,
 					this.limitGuard,
-					this.readReferences
+					this.readReferences,
+					this.fillAssetUrls
 				),
 				{
 					get: (target, prop) => {
@@ -159,7 +163,8 @@ export class LocalAPI {
 									this.config.schemaTypes,
 									this.hookReader,
 									this.limitGuard,
-									this.readReferences
+									this.readReferences,
+									this.fillAssetUrls
 								);
 
 								// Call the method on the new instance
@@ -199,6 +204,36 @@ export class LocalAPI {
 	 */
 	private readReferences: CallerDocumentReader = (context, ids, options) =>
 		this.findDocumentsByIds<Record<string, unknown>>(context, ids, options);
+
+	/** `config.images`, resolved once, for the srcsets `fillAssetUrls` builds. */
+	private imageConfig: ImageConfig | null | undefined;
+
+	/**
+	 * `depth` 1 or more gives every image and file in the result its URL, srcset,
+	 * dimensions and alt, looked up in one batch. Works on copies, since a cached
+	 * read hands back the cache's own objects. With `includeChildOrganizations`, a
+	 * child organization's document can hold that organization's assets, so those
+	 * are looked up there too.
+	 */
+	private fillAssetUrls: AssetUrlFiller = async (context, docs, options) => {
+		const refs = new Set<string>();
+		for (const doc of docs) collectAssetRefs(doc, refs);
+		if (refs.size === 0) return docs;
+		const organizationIds = options.includeChildOrganizations
+			? await this.hierarchyService.getOrgIdsWithChildren(context.organizationId)
+			: [context.organizationId];
+		if (this.imageConfig === undefined) this.imageConfig = resolveImageConfig(this.config.images);
+		const resolved = await resolveAssetRefs(
+			this.getAdapter(context),
+			organizationIds,
+			refs,
+			this.imageConfig
+		);
+		if (resolved.size === 0) return docs;
+		const copies = structuredClone(docs);
+		for (const doc of copies) injectAssetData(doc, resolved);
+		return copies;
+	};
 
 	/**
 	 * Get the appropriate database adapter based on context

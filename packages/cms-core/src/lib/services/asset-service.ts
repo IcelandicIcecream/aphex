@@ -5,29 +5,14 @@ import type { DatabaseAdapter } from '../db/interfaces/index';
 import type { AssetFilters, UpdateAssetData } from '../db/interfaces/asset';
 import type { Asset, AssetMetadata } from '../types/index';
 import { cmsLogger } from '../utils/logger';
-import { collectAssetRefs, injectAssetData, type ResolvedAsset } from '../preview/assets';
+import { collectAssetRefs, injectAssetData } from '../preview/assets';
+import { resolveAssetRefs } from './asset-urls';
 import { buildAssetUrl, buildOriginalKey } from '../storage/keys';
-import {
-	buildSrcset,
-	canGenerateVariants,
-	configHashFor,
-	getVariants,
-	type ImageConfig
-} from '../images/variants';
+import { getVariants, type ImageConfig } from '../images/variants';
 import { DEFAULT_ALLOWED_MIME_TYPES, isAcceptedFileType } from '../utils/file-accept';
 import { validateFile } from '../utils/mime-detect';
 import type { StorageLimitResolver } from '../types/config';
 import { assertStorageLimit } from '../local-api/limits';
-
-/**
- * Maximum asset ids per `IN (...)` when resolving refs for injection.
- *
- * Bounded rather than unbounded because SQLite caps bound parameters per
- * statement (999 on older builds), so a page holding enough images would turn a
- * working-but-slow render into a hard query error. Typical pages fit in a single
- * batch; only unusually image-dense ones pay for a second round trip.
- */
-const ASSET_LOOKUP_CHUNK_SIZE = 200;
 
 /**
  * Largest direct upload read back through the app to extract image metadata.
@@ -48,12 +33,6 @@ async function streamToBuffer(stream: ReadableStream<Uint8Array>): Promise<Buffe
 		chunks.push(value);
 	}
 	return Buffer.concat(chunks);
-}
-
-function chunk<T>(items: T[], size: number): T[][] {
-	const out: T[][] = [];
-	for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-	return out;
 }
 
 export interface AssetUploadData {
@@ -114,7 +93,7 @@ export class AssetService {
 	 * it, injection produces `url`/`alt` exactly as before and `<Image>` falls
 	 * back to a plain `src`. The srcset is built here rather than in the
 	 * component because this is where the config lives — see
-	 * {@link ResolvedAsset.srcset}.
+	 * `ResolvedAsset.srcset` in `preview/assets.ts`.
 	 */
 	constructor(
 		private storage: StorageAdapter,
@@ -478,64 +457,8 @@ export class AssetService {
 		const refs = new Set<string>();
 		for (const doc of docs) collectAssetRefs(doc, refs);
 		if (refs.size === 0) return;
-
-		const ids = [...refs];
-		const resolved = new Map<string, ResolvedAsset>();
-
-		try {
-			// One query per batch of refs, not one per ref. This runs on every public
-			// page render, so an N+1 here is N round trips to a database that, on a
-			// serverless deployment, is both remote and reached through a small
-			// connection pool — the requests don't even run concurrently, they queue.
-			//
-			// `limit` is explicit and sized to the batch because the adapter's default
-			// is 20. Relying on that default would silently drop refs from any page
-			// carrying more images than the limit: no error anywhere, just blank
-			// images on the pages with the most of them.
-			await Promise.all(
-				chunk(ids, ASSET_LOOKUP_CHUNK_SIZE).map(async (batch) => {
-					const result = await this.database.findManyAssetsAdvanced(organizationId, {
-						where: { id: { in: batch } },
-						limit: batch.length
-					});
-					for (const asset of result.docs) {
-						if (!asset.url) continue;
-						resolved.set(asset.id, {
-							url: asset.url,
-							alt: asset.alt ?? undefined,
-							width: asset.width ?? undefined,
-							height: asset.height ?? undefined,
-							srcset: this.buildSrcsetFor(asset)
-						});
-					}
-				})
-			);
-		} catch (error) {
-			// Unchanged posture: unresolved refs leave their images unrendered rather
-			// than failing the whole page load. The blast radius is wider than the
-			// per-asset version (one failure now loses every ref), but a failing
-			// batched query means the database is unreachable, in which case the
-			// per-asset version would have failed on every ref anyway.
-			cmsLogger.warn('[AssetService] Could not resolve asset URLs for injection:', error);
-		}
-
+		const resolved = await resolveAssetRefs(this.database, [organizationId], refs, this.images);
 		for (const doc of docs) injectAssetData(doc, resolved);
-	}
-
-	/**
-	 * Responsive `srcset` for an image, or undefined when there's nothing to offer.
-	 *
-	 * Non-images and SVGs are excluded: an SVG is already resolution-independent,
-	 * and rasterising one to a fixed ladder makes it strictly worse.
-	 */
-	private buildSrcsetFor(asset: Asset): string | undefined {
-		if (!this.images) return undefined;
-		// Shared with the admin client's thumbnail picker — see `canGenerateVariants`.
-		// Offering a srcset for an ineligible asset would point every rung at a URL
-		// that falls back to the original anyway, which is just the same file listed
-		// five times with five different width claims.
-		if (!canGenerateVariants(asset)) return undefined;
-		return buildSrcset(asset.id, this.images, configHashFor(this.images), asset.width);
 	}
 
 	/**

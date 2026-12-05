@@ -244,6 +244,17 @@ export type CallerDocumentReader = (
 	options: Pick<FindOptions, 'perspective' | 'public' | 'includeChildOrganizations'>
 ) => Promise<Array<Record<string, unknown>>>;
 
+/**
+ * Gives the images and files in documents their URLs (see `services/asset-urls.ts`),
+ * returning copies: the documents may be the cache's own objects.
+ * `LocalAPI.fillAssetUrls`; what `depth` 1 or more does after following references.
+ */
+export type AssetUrlFiller = <D>(
+	context: LocalAPIContext,
+	docs: D[],
+	options: Pick<FindOptions, 'includeChildOrganizations'>
+) => Promise<D[]>;
+
 export type SingletonCollection<T = Document> = Pick<
 	CollectionAPI<T>,
 	'get' | 'getSingletonId' | 'update' | 'publish' | 'unpublish' | 'schema'
@@ -269,7 +280,9 @@ export class CollectionAPI<T = Document> {
 		/** `config.documentLimits`, checked before every create. */
 		private limitGuard?: DocumentLimitGuard,
 		/** How `depth` reads the documents a reference points at. */
-		private referenceReader?: CallerDocumentReader
+		private referenceReader?: CallerDocumentReader,
+		/** How `depth` gives images their URLs. */
+		private assetUrlFiller?: AssetUrlFiller
 	) {
 		// Validate collection exists
 		this.permissions.validateCollection(collectionName);
@@ -590,13 +603,21 @@ export class CollectionAPI<T = Document> {
 				`${this.collectionName}: reading with \`depth\` needs a reference reader. Use the collection from createLocalAPI rather than constructing CollectionAPI yourself.`
 			);
 		}
-		return expandReferences(docs, depth, (ids) =>
+		const expanded = await expandReferences(docs, depth, (ids) =>
 			read(context, ids, {
 				perspective: options.perspective,
 				public: options.public,
 				includeChildOrganizations: options.includeChildOrganizations
 			})
 		);
+		// Images too, in the document and in every one it now holds, as Payload's
+		// upload fields do at depth 1: `image.asset.url` (and srcset, width, height,
+		// alt) without an `injectAssetUrls` call of the caller's own.
+		return this.assetUrlFiller
+			? this.assetUrlFiller(context, expanded, {
+					includeChildOrganizations: options.includeChildOrganizations
+				})
+			: expanded;
 	}
 
 	private resolveHiddenReadFields(context: LocalAPIContext): ReadonlySet<string> {

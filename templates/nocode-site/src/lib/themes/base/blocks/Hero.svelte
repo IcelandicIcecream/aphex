@@ -137,6 +137,9 @@
 		document.fonts?.ready.then(() => requestAnimationFrame(measure));
 		return () => (cancelled = true);
 	});
+	// The space between scattered words, so the line can wrap there. A name, because
+	// lint refuses a bare string in braces and Prettier drops an entity there.
+	const space = ' ';
 	/**
 	 * Scatter (shown as “Big words over the photograph”): the heading set huge and
 	 * lowercase across the photograph, left-aligned and wrapping as words do, with
@@ -203,7 +206,7 @@
 							class="word"
 							class:word--block={word.block}
 							aria-hidden="true">{word.text}</span
-						>{' '}{/each}
+						>{space}{/each}
 				</svelte:element>
 			{:else if variant === 'wordmark'}
 				<svelte:element

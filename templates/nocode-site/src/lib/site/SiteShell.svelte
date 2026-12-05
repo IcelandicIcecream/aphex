@@ -4,7 +4,7 @@
 	import { stegaClean } from '@aphexcms/visual-editing';
 	import '$lib/themes/site.css';
 	import { setSite } from './context';
-	import { businessJsonLd, scriptJson, websiteJsonLd } from './jsonld';
+	import { businessJsonLd, jsonLdScript, websiteJsonLd } from './jsonld';
 	import type { PageIndex } from './resolve';
 	import type { NavPost, SiteFrame } from './types';
 	import type { Look } from '$lib/themes/look';
@@ -94,9 +94,9 @@
 	const Header = $derived(theme.Header);
 	const Footer = $derived(theme.Footer);
 	// Clean: for search engines, and in preview the editor marks text for click-to-edit.
-	const jsonLd = $derived(scriptJson(businessJsonLd(stegaClean(settings), origin, language)));
+	const jsonLd = $derived(jsonLdScript(businessJsonLd(stegaClean(settings), origin, language)));
 	const websiteLd = $derived(
-		scriptJson(websiteJsonLd(stegaClean(settings.name), origin, language))
+		jsonLdScript(websiteJsonLd(stegaClean(settings.name), origin, language))
 	);
 	// Ownership codes for Google Search Console and Bing, checked to be bare codes.
 	const google = $derived(verificationCode(settings.googleVerification));
@@ -133,8 +133,8 @@
 	{#if bing}<meta name="msvalidate.01" content={bing} />{/if}
 	{#if ahrefs}<meta name="ahrefs-site-verification" content={ahrefs} />{/if}
 	<meta name="color-scheme" content={isDark(look) ? 'dark' : 'light'} />
-	{@html `<script type="application/ld+json">${jsonLd}</script>`}
-	{@html `<script type="application/ld+json">${websiteLd}</script>`}
+	{@html jsonLd}
+	{@html websiteLd}
 	{#if analytics}{@html analytics}{/if}
 	{#if customCss}
 		{@html `<style data-custom-css>.aphex-site{}\n${customCss}</style>`}

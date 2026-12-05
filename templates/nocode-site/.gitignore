@@ -1,0 +1,14 @@
+node_modules
+/.svelte-kit
+/build
+
+# The local database and uploads (in the container, both are under /data)
+/.aphex
+/uploads
+
+.env
+.env.*
+!.env.example
+
+.DS_Store
+vite.config.ts.timestamp-*

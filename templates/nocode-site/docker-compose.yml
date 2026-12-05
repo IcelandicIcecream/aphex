@@ -1,0 +1,25 @@
+# The site in one container, its database and uploads on the `site-data` volume.
+#
+#   cp .env.example .env    # set AUTH_SECRET and AUTH_URL
+#   docker compose up -d --build
+#
+# For email while developing, `pnpm mail` starts Mailpit (inbox at localhost:8025).
+services:
+  site:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - '${PORT:-3000}:3000'
+    volumes:
+      - site-data:/data
+
+  mailpit:
+    image: axllent/mailpit
+    profiles: [mail]
+    ports:
+      - '8025:8025'
+      - '1025:1025'
+
+volumes:
+  site-data:

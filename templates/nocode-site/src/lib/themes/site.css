@@ -1,0 +1,1543 @@
+/*
+ * The primitives every theme draws with, scoped to `.aphex-site` so nothing leaks
+ * into the app or the admin. All colour, type and shape comes from the look's
+ * CSS variables (lookStyle in look.ts); the look's choice tokens arrive as data
+ * attributes on the same element (lookAttributes: data-buttons, data-headings,
+ * data-borders, data-image-tone…).
+ *
+ * Colours come in two sets: --brand-* are the brand's, fixed for the page; --bg,
+ * --ink, --accent and the rest are the working colours every block uses. A section
+ * tone (.s-tone[data-tone], src/lib/site/tones.ts) remaps the working set from the
+ * brand set, and the derived colours below are recomputed inside it, so a block
+ * written once reads right on paper, on the accent and on black.
+ *
+ * A theme restyles these under its own class (`.theme-<id>`), and adds or
+ * replaces block components where CSS isn't enough.
+ */
+
+.aphex-site,
+.aphex-site .s-tone {
+	--muted: color-mix(in srgb, var(--ink) 68%, var(--bg));
+	--faint: color-mix(in srgb, var(--ink) 45%, var(--bg));
+	--line: color-mix(in srgb, var(--ink) 13%, transparent);
+	--raised: color-mix(in srgb, var(--bg) 92%, white);
+	--accent-soft: color-mix(in srgb, var(--accent2) 14%, var(--bg));
+	/* The accent as text (eyebrows, figures): readable on the ground (look.ts fixContrast). */
+	--accent-ink: var(--accent-text);
+	--shadow:
+		0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent),
+		0 12px 32px -12px color-mix(in srgb, var(--ink) 18%, transparent);
+	--border-width: 1px;
+}
+.aphex-site {
+	--section-y: calc(clamp(3.5rem, 8vw, 6.5rem) * var(--space));
+	--gap: calc(1.5rem * var(--space));
+	/* The type scale: every heading on the site is one of these steps, wherever it
+	   sits (a section's heading, a heading in a Text block or a post, a card's
+	   title). Steps 2 and up follow the brand's Heading size (look.ts --type-scale);
+	   the biggest follow it fully, the middle ones by about half. Phones get their
+	   own, smaller steps below. */
+	--step--2: 0.75rem;
+	--step--1: 0.875rem;
+	--step-0: var(--text-size, 1.0625rem);
+	--step-1: 1.25rem;
+	--step-2: clamp(
+		calc(1.35rem * var(--type-scale-2, 1)),
+		calc(2.2vw * var(--type-scale-2, 1)),
+		calc(1.6rem * var(--type-scale-2, 1))
+	);
+	--step-3: clamp(
+		calc(1.65rem * var(--type-scale-2, 1)),
+		calc(3vw * var(--type-scale-2, 1)),
+		calc(2.2rem * var(--type-scale-2, 1))
+	);
+	--step-4: clamp(
+		calc(2rem * var(--type-scale-2, 1)),
+		calc(4.2vw * var(--type-scale-2, 1)),
+		calc(3.1rem * var(--type-scale-2, 1))
+	);
+	--step-5: clamp(
+		calc(2.3rem * var(--type-scale-2, 1)),
+		calc(5.4vw * var(--type-scale-2, 1)),
+		calc(4.1rem * var(--type-scale-2, 1))
+	);
+	--step-6: clamp(
+		calc(2.6rem * var(--type-scale, 1)),
+		calc(6.4vw * var(--type-scale, 1)),
+		calc(4.75rem * var(--type-scale, 1))
+	);
+	--step-7: clamp(
+		calc(2.6rem * var(--type-scale, 1)),
+		calc(7.6vw * var(--type-scale, 1)),
+		calc(6.25rem * var(--type-scale, 1))
+	);
+	/* A poster: one line as big as the page allows. */
+	--step-8: clamp(
+		calc(3rem * var(--type-scale, 1)),
+		calc(10.5vw * var(--type-scale, 1)),
+		calc(9.5rem * var(--type-scale, 1))
+	);
+	--heading-tracking: -0.025em;
+	--heading-transform: none;
+	--heading-style: normal;
+	--edge: clamp(1.5rem, 4vw, 3.5rem);
+	--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+
+	min-height: 100vh;
+	display: flex;
+	flex-direction: column;
+	background-color: var(--bg);
+	color: var(--ink);
+	font-family: var(--font-body);
+	font-size: var(--text-size, 1.0625rem);
+	line-height: 1.6;
+	cursor: var(--cursor, auto);
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+	overflow-x: clip;
+}
+.aphex-site *,
+.aphex-site *::before,
+.aphex-site *::after {
+	box-sizing: border-box;
+}
+.aphex-site :where(h1, h2, h3, h4, p, ul, ol, figure, blockquote, dl, dd) {
+	margin: 0;
+}
+.aphex-site :where(ul, ol) {
+	padding: 0;
+	list-style: none;
+}
+.aphex-site :where(a) {
+	color: inherit;
+	cursor: var(--cursor, pointer);
+}
+.aphex-site :where(img) {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+.aphex-site :where(button, input, select, textarea) {
+	font: inherit;
+	color: inherit;
+}
+.aphex-site :where(h1, h2, h3, h4) {
+	font-family: var(--font-heading);
+	font-weight: var(--heading-weight);
+	letter-spacing: var(--heading-tracking);
+	text-transform: var(--heading-transform);
+	font-style: var(--heading-style);
+	line-height: 1.08;
+	text-wrap: balance;
+	/* Last resort for a word longer than its column: break it rather than run off the edge. */
+	overflow-wrap: break-word;
+}
+.aphex-site :where(p) {
+	text-wrap: pretty;
+}
+.aphex-site :focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+.aphex-site ::selection {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+.aphex-site[data-headings='tight'] {
+	--heading-tracking: -0.045em;
+}
+.aphex-site[data-headings='uppercase'] {
+	--heading-tracking: 0.005em;
+	--heading-transform: uppercase;
+}
+.aphex-site[data-headings='wide'] {
+	--heading-tracking: 0.12em;
+	--heading-transform: uppercase;
+}
+.aphex-site[data-headings='italic'] {
+	--heading-style: italic;
+	--heading-tracking: -0.02em;
+}
+
+/*
+ * Section tones. The wrapper paints its own ground; inside it the working colours
+ * come from the brand's. Canvas paints nothing, so the page's texture shows.
+ */
+.aphex-site .s-tone:not([data-tone='canvas']) {
+	background-color: var(--bg);
+	color: var(--ink);
+}
+.aphex-site .s-tone[data-tone='page'] {
+	--bg: var(--brand-bg);
+	--ink: var(--brand-ink);
+	--surface: var(--brand-surface);
+	--raised: color-mix(in srgb, var(--brand-bg) 92%, white);
+	--accent: var(--brand-accent);
+	--on-accent: var(--brand-on-accent);
+	--accent-text: var(--brand-accent-text);
+	--accent-large: var(--brand-accent-large);
+	--accent2: var(--brand-accent2);
+	--accent2-text: var(--brand-accent2-text);
+}
+.aphex-site .s-tone[data-tone='surface'] {
+	--bg: var(--brand-surface);
+	--surface: color-mix(in srgb, var(--brand-surface) 94%, var(--brand-ink));
+	--raised: var(--brand-bg);
+}
+.aphex-site .s-tone[data-tone='accent'] {
+	--bg: var(--brand-accent);
+	--ink: var(--brand-on-accent);
+	--surface: color-mix(in srgb, var(--brand-accent) 88%, var(--brand-on-accent));
+	--raised: color-mix(in srgb, var(--brand-accent) 92%, var(--brand-on-accent));
+	--accent: var(--brand-on-accent);
+	--on-accent: var(--brand-accent);
+	--accent-text: var(--brand-on-accent);
+	--accent-large: var(--brand-on-accent);
+	--accent2: var(--brand-on-accent);
+	--accent2-text: var(--brand-on-accent);
+}
+.aphex-site .s-tone[data-tone='highlight'] {
+	--bg: var(--brand-accent2);
+	--ink: var(--brand-on-accent2);
+	--surface: color-mix(in srgb, var(--brand-accent2) 88%, var(--brand-on-accent2));
+	--raised: color-mix(in srgb, var(--brand-accent2) 92%, var(--brand-on-accent2));
+	--accent: var(--brand-on-accent2);
+	--on-accent: var(--brand-accent2);
+	--accent-text: var(--brand-on-accent2);
+	--accent-large: var(--brand-on-accent2);
+	--accent2: var(--brand-on-accent2);
+	--accent2-text: var(--brand-on-accent2);
+}
+.aphex-site .s-tone[data-tone='inverse'] {
+	--bg: var(--brand-inverse);
+	--ink: var(--brand-on-inverse);
+	--surface: color-mix(in srgb, var(--brand-inverse) 90%, var(--brand-on-inverse));
+	--raised: color-mix(in srgb, var(--brand-inverse) 94%, var(--brand-on-inverse));
+	--accent: var(--brand-accent-on-inverse);
+	--on-accent: var(--brand-on-accent-on-inverse);
+	--accent-text: var(--brand-accent-on-inverse);
+	--accent-large: var(--brand-accent-on-inverse);
+	--accent2: var(--brand-accent-on-inverse);
+	--accent2-text: var(--brand-accent-on-inverse);
+}
+
+/* Between sections: a rule between two on the same ground, or a shaped edge where the ground changes. */
+.aphex-site[data-divider='line'] .s-tone[data-edge='same'] > * {
+	border-top: var(--border-width) var(--border-style, solid) var(--line);
+}
+.aphex-site[data-divider='slant'] .s-tone[data-edge='change'],
+.aphex-site[data-divider='wave'] .s-tone[data-edge='change'],
+.aphex-site[data-divider='swell'] .s-tone[data-edge='change'] {
+	position: relative;
+	margin-top: calc(-1 * var(--edge));
+	padding-top: var(--edge);
+	background-color: var(--bg);
+}
+.aphex-site[data-divider='slant'] .s-tone[data-edge='change'] {
+	clip-path: polygon(0 var(--edge), 100% 0, 100% 100%, 0 100%);
+	/*
+	 * Its own layer. Chromium (Chrome, Arc, Edge) can leave stale rectangles along a
+	 * clipped edge when something positioned above it repaints, such as a hero
+	 * shape reaching down while the hero's words rise in. Firefox doesn't. Nothing
+	 * inside a section is position: fixed, which this would pin to the section.
+	 */
+	will-change: transform;
+}
+.aphex-site[data-divider='swell'] .s-tone[data-edge='change'] {
+	--edge: clamp(2.5rem, 6vw, 5.5rem);
+	mask-image:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 80' preserveAspectRatio='none'%3E%3Cpath d='M0 46 C220 0 420 10 640 40 S1020 86 1200 30 V80 H0Z'/%3E%3C/svg%3E"),
+		linear-gradient(#000 0 0);
+	mask-size:
+		100% var(--edge),
+		100% calc(100% - var(--edge) + 1px);
+	mask-position:
+		0 0,
+		0 100%;
+	mask-repeat: no-repeat;
+}
+.aphex-site[data-divider='wave'] .s-tone[data-edge='change'] {
+	mask-image:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 40' preserveAspectRatio='none'%3E%3Cpath d='M0 20 C40 0 40 0 80 20 S120 40 160 20 V40 H0Z'/%3E%3C/svg%3E"),
+		linear-gradient(#000 0 0);
+	mask-size:
+		220px var(--edge),
+		100% calc(100% - var(--edge) + 1px);
+	mask-position:
+		0 0,
+		0 100%;
+	mask-repeat: repeat-x, no-repeat;
+}
+
+/*
+ * Hang: a photograph reaching past its section's bottom edge into the next one
+ * (blocks/shared.ts, hangField). The section says how far (data-hang) and marks
+ * what hangs (.s-hang); here the section loses its bottom padding, the marked
+ * element pulls the section's edge up by the amount, its wrapper paints over the
+ * next, and the next section's top padding grows by the same amount so its
+ * words start below the photograph. Wide screens only: on a phone every section
+ * keeps to itself.
+ */
+.aphex-site {
+	--hang-s: clamp(2.5rem, 5vw, 4.5rem);
+	--hang-m: clamp(4rem, 9vw, 8rem);
+	--hang-l: clamp(6rem, 14vw, 13rem);
+}
+@media (min-width: 761px) {
+	.aphex-site [data-hang='s'] {
+		--hang: var(--hang-s);
+	}
+	.aphex-site [data-hang='m'] {
+		--hang: var(--hang-m);
+	}
+	.aphex-site [data-hang='l'] {
+		--hang: var(--hang-l);
+	}
+	.aphex-site .s-tone:has(> .s-section[data-hang]) {
+		position: relative;
+		z-index: 1;
+	}
+	.aphex-site .s-tone > .s-section[data-hang] {
+		padding-bottom: 0;
+	}
+	.aphex-site [data-hang] .s-hang {
+		position: relative;
+		z-index: 1;
+		margin-bottom: calc(-1 * var(--hang));
+	}
+	.aphex-site .s-tone:has(> .s-section[data-hang='s']) + .s-tone > .s-section {
+		padding-top: calc(var(--section-top, var(--section-y)) + var(--hang-s));
+	}
+	.aphex-site .s-tone:has(> .s-section[data-hang='m']) + .s-tone > .s-section {
+		padding-top: calc(var(--section-top, var(--section-y)) + var(--hang-m));
+	}
+	.aphex-site .s-tone:has(> .s-section[data-hang='l']) + .s-tone > .s-section {
+		padding-top: calc(var(--section-top, var(--section-y)) + var(--hang-l));
+	}
+	/* A shaped top edge clips its section to its box; a hanging one lets its photograph out below. */
+	.aphex-site[data-divider='slant'] .s-tone[data-edge='change']:has(> .s-section[data-hang]) {
+		clip-path: polygon(0 var(--edge), 100% 0, 100% calc(100% + 30rem), 0 calc(100% + 30rem));
+	}
+	.aphex-site:is([data-divider='wave'], [data-divider='swell'])
+		.s-tone[data-edge='change']:has(> .s-section[data-hang]) {
+		mask-clip: no-clip;
+		mask-position:
+			0 0,
+			0 calc(var(--edge) - 1px);
+	}
+	.aphex-site[data-divider='swell'] .s-tone[data-edge='change']:has(> .s-section[data-hang]) {
+		mask-size:
+			100% var(--edge),
+			100% calc(100% + 30rem);
+	}
+	.aphex-site[data-divider='wave'] .s-tone[data-edge='change']:has(> .s-section[data-hang]) {
+		mask-size:
+			220px var(--edge),
+			100% calc(100% + 30rem);
+	}
+}
+
+/* Patterns: the page background, never behind text that sits on its own surface. */
+.aphex-site[data-pattern='lines'] {
+	background-image: repeating-linear-gradient(
+		transparent 0 31px,
+		color-mix(in srgb, var(--ink) 8%, transparent) 31px 32px
+	);
+}
+.aphex-site[data-pattern='grain'] {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.14 0 0 0 -0.04'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.aphex-site[data-pattern='dots'] {
+	background-image: radial-gradient(
+		color-mix(in srgb, var(--ink) 16%, transparent) 1.2px,
+		transparent 1.6px
+	);
+	background-size: 22px 22px;
+}
+.aphex-site[data-pattern='grid'] {
+	background-image:
+		linear-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px),
+		linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px);
+	background-size: 28px 28px;
+}
+/* A section set to Hide on phones (Blocks.svelte). */
+@media (max-width: 640px) {
+	.aphex-site [data-hide-phones] {
+		display: none;
+	}
+}
+/* Phones: steps sized to the screen, not the brand's desktop scale. A bold or
+   huge scale's floor would break a long headline mid-word on a 390px screen;
+   here the scale only nudges. */
+@media (max-width: 640px) {
+	.aphex-site {
+		--step-2: clamp(1.25rem, calc(5.2vw * var(--type-scale-2, 1)), 1.5rem);
+		--step-3: clamp(1.45rem, calc(6vw * var(--type-scale-2, 1)), 1.85rem);
+		--step-4: clamp(1.65rem, calc(7vw * var(--type-scale-2, 1)), 2.4rem);
+		--step-5: clamp(1.85rem, calc(8vw * var(--type-scale-2, 1)), 2.7rem);
+		--step-6: clamp(2rem, calc(9.2vw * var(--type-scale-2, 1)), 3rem);
+		--step-7: clamp(2rem, calc(9.6vw * var(--type-scale-2, 1)), 3.1rem);
+		--step-8: clamp(2.4rem, 13vw, 4rem);
+	}
+}
+/* Layout */
+.aphex-site .s-container {
+	width: min(var(--container, 74rem), 100% - var(--gutter, 2.5rem));
+	margin-inline: auto;
+}
+.aphex-site .s-narrow {
+	width: min(44rem, 100% - var(--gutter, 2.5rem));
+	margin-inline: auto;
+}
+/* A section's space above and below: the page's (--section-y, from its Spacing),
+   scaled by the section's own Space above / Space below (lib/site/spacing.ts sets
+   --space-top and --space-bottom on its wrapper). Blocks with a padding of their
+   own scale these, never --section-y, so the owner's choice reaches every one. */
+.aphex-site .s-tone {
+	--section-top: calc(var(--section-y) * var(--space-top, 1));
+	--section-bottom: calc(var(--section-y) * var(--space-bottom, 1));
+}
+.aphex-site .s-section {
+	padding-block: var(--section-top, var(--section-y)) var(--section-bottom, var(--section-y));
+	scroll-margin-top: 5rem;
+}
+.aphex-site .s-section + .s-section.s-tight {
+	padding-top: 0;
+}
+.aphex-site .s-band {
+	background: var(--surface);
+}
+.aphex-site .s-head {
+	max-width: 46rem;
+	margin-bottom: calc(2.75rem * var(--space));
+	display: grid;
+	gap: 0.9rem;
+}
+.aphex-site .s-head.s-split {
+	max-width: none;
+	grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+	column-gap: 4rem;
+	align-items: end;
+}
+.aphex-site .s-head.s-split > :not(.s-lede) {
+	grid-column: 1;
+}
+.aphex-site .s-head.s-split > .s-lede {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	align-self: end;
+}
+@media (max-width: 860px) {
+	.aphex-site .s-head.s-split {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.aphex-site .s-head.s-split > .s-lede {
+		grid-column: 1;
+		grid-row: auto;
+	}
+}
+/* An opening inside a column with more under it (a card, beside a photo): the column spaces it. */
+.aphex-site .s-head.s-inline {
+	margin-bottom: 0;
+}
+.aphex-site .s-head.s-inline.s-center {
+	margin-inline: 0;
+	max-width: none;
+}
+.aphex-site .s-head.s-center {
+	margin-inline: auto;
+	text-align: center;
+	justify-items: center;
+}
+/* A section's own heading size (its Heading layout): large, or display, as big as a hero. */
+.aphex-site :is(.s-head, .s-headed).s-large .s-h2 {
+	font-size: var(--step-5);
+	line-height: 1.02;
+}
+.aphex-site .s-head.s-display {
+	max-width: 62rem;
+}
+.aphex-site :is(.s-head, .s-headed).s-display .s-h2 {
+	font-size: var(--step-7);
+	line-height: 0.98;
+}
+.aphex-site .s-head.s-split.s-display,
+.aphex-site .s-head.s-split.s-large {
+	grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+}
+@media (max-width: 640px) {
+	.aphex-site :is(.s-head, .s-headed).s-display .s-h2 {
+		line-height: 1.02;
+	}
+}
+/* A block's own heading choice where its words sit in one column (lib/site/head.ts). */
+.aphex-site .s-headed.s-center {
+	text-align: center;
+	justify-items: center;
+}
+.aphex-site .s-headed.s-center :is(.s-links, .s-chips) {
+	justify-content: center;
+}
+.aphex-site .s-headed.s-left {
+	text-align: start;
+	justify-items: start;
+}
+/* The opening in a column beside the content: its parent becomes two columns, and
+   the heading stays in view while the content beside it scrolls. Stacks below 961px. */
+@media (min-width: 961px) {
+	.aphex-site :has(> .s-head.s-side) {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		column-gap: clamp(2.5rem, 5vw, 5rem);
+		align-items: start;
+	}
+	.aphex-site :has(> .s-head.s-side) > .s-head.s-side {
+		grid-column: 1;
+		grid-row: 1 / span 4;
+		position: sticky;
+		top: 6rem;
+		margin-bottom: 0;
+	}
+	.aphex-site :has(> .s-head.s-side) > :not(.s-head) {
+		grid-column: 2;
+	}
+	/* A grid beside a heading has about half the width: two across at most. */
+	.aphex-site :has(> .s-head.s-side) .s-grid {
+		grid-template-columns: repeat(min(var(--cols, 3), 2), minmax(0, 1fr));
+	}
+}
+.aphex-site .s-eyebrow {
+	font-size: var(--step--1);
+	font-weight: 500;
+	color: var(--accent2-text);
+}
+/* Small labels: eyebrows and tags, as the brand sets them. */
+.aphex-site[data-labels='caps'] :is(.s-eyebrow, .s-tag) {
+	text-transform: uppercase;
+	letter-spacing: 0.12em;
+	font-size: var(--step--2);
+	font-weight: 600;
+}
+.aphex-site[data-labels='mono'] :is(.s-eyebrow, .s-tag) {
+	font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+	font-size: var(--step--2);
+	letter-spacing: 0;
+}
+.aphex-site .s-mark {
+	color: var(--accent-large, var(--accent-text));
+}
+.aphex-site .s-h1 {
+	font-size: var(--step-6);
+	line-height: 1.02;
+}
+.aphex-site .s-h2 {
+	font-size: var(--step-4);
+}
+/* Phones: headings sized to the screen, not to the brand's desktop scale. A bold
+   or huge scale's floor (up to 3.8rem) would break a long headline mid-word on
+   a 390px screen; here the scale only nudges, and long words may still wrap. */
+@media (max-width: 640px) {
+	.aphex-site .s-h1 {
+		line-height: 1.06;
+		text-wrap: balance;
+		overflow-wrap: break-word;
+		hyphens: auto;
+	}
+	.aphex-site .s-h2 {
+		text-wrap: balance;
+		overflow-wrap: break-word;
+		hyphens: auto;
+	}
+}
+.aphex-site .s-h3 {
+	font-size: var(--step-1);
+	line-height: 1.25;
+	/* Also on <dt> and <p> (a question, a card title): a heading by looks wherever it's used. */
+	font-family: var(--font-heading);
+	font-weight: var(--heading-weight);
+	letter-spacing: var(--heading-tracking);
+	text-transform: var(--heading-transform);
+	font-style: var(--heading-style);
+}
+.aphex-site .s-lede {
+	font-size: var(--step-1);
+	color: var(--muted);
+	max-width: 40rem;
+}
+.aphex-site .s-muted {
+	color: var(--muted);
+}
+.aphex-site .s-small {
+	font-size: var(--step--1);
+}
+
+.aphex-site .s-grid {
+	display: grid;
+	gap: var(--gap);
+	grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+}
+@media (max-width: 960px) {
+	.aphex-site .s-grid {
+		grid-template-columns: repeat(min(var(--cols, 3), 2), minmax(0, 1fr));
+	}
+}
+@media (max-width: 640px) {
+	.aphex-site .s-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.aphex-site .s-card {
+	background: var(--raised);
+	border: var(--border-width) var(--border-style, solid) var(--line);
+	border-radius: var(--radius);
+	padding: calc(1.75rem * var(--space));
+}
+.aphex-site .s-media {
+	position: relative;
+	border-radius: var(--radius);
+	overflow: hidden;
+	background: var(--surface);
+}
+.aphex-site .s-media :is(img, video) {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+/* A video over its still (parts/Art.svelte) fades in once it plays; without one it's the picture itself. */
+.aphex-site .s-media video {
+	display: block;
+}
+.aphex-site .s-media video.over {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	transition: opacity 300ms ease;
+}
+.aphex-site .s-media video.over.playing {
+	opacity: 1;
+}
+
+/* One photograph's own shape, over the brand's (a composition's photo part). Doubled class: more specific than the brand's, which comes later. */
+.aphex-site .s-media.s-media[data-shape='square'] {
+	border-radius: 0;
+}
+.aphex-site .s-media.s-media[data-shape='round'] {
+	border-radius: calc(var(--radius) + 12px);
+}
+.aphex-site .s-media.s-media[data-shape='arch'] {
+	/* Circular corners, never an ellipse: a huge radius is scaled down to fit, so the top is a true semicircle on a tall frame and a round-shouldered doorway on a wide one, never a stretched dome. */
+	border-radius: 100vmax 100vmax 0 0;
+}
+.aphex-site .s-media.s-media[data-shape='circle'] {
+	border-radius: 50%;
+}
+/* No frame: an illustration, a logo, a cut-out. Drawn whole, on nothing, untreated. */
+.aphex-site .s-media.s-media[data-shape='none'] {
+	border-radius: 0;
+	background: none;
+	overflow: visible;
+}
+.aphex-site .s-media.s-media[data-shape='none'] :is(img, video) {
+	object-fit: contain;
+	filter: none;
+}
+.aphex-site .s-media.s-media[data-shape='none']::after {
+	content: none;
+}
+
+/* Borders and shadows, as the brand draws its edges. */
+.aphex-site[data-borders='none'] .s-card {
+	border-color: transparent;
+}
+.aphex-site[data-borders='bold'],
+.aphex-site[data-borders='bold'] .s-tone {
+	--line: var(--ink);
+	--border-width: 2px;
+	--input-line: 100%;
+}
+.aphex-site[data-shadows='soft'] .s-card {
+	box-shadow: var(--shadow);
+}
+.aphex-site[data-shadows='hard'],
+.aphex-site[data-shadows='hard'] .s-tone {
+	--shadow: 5px 5px 0 var(--shadow-ink, var(--ink));
+}
+.aphex-site[data-shadow-color='accent'],
+.aphex-site[data-shadow-color='accent'] .s-tone {
+	--shadow-ink: var(--accent);
+}
+.aphex-site[data-shadow-color='accent2'],
+.aphex-site[data-shadow-color='accent2'] .s-tone {
+	--shadow-ink: var(--accent2);
+}
+/* Line colour: faint by default; the text colour or the accent for brands that draw strong lines. */
+.aphex-site[data-line='ink'],
+.aphex-site[data-line='ink'] .s-tone {
+	--line: color-mix(in srgb, var(--ink) 85%, transparent);
+}
+.aphex-site[data-line='accent'],
+.aphex-site[data-line='accent'] .s-tone {
+	--line: var(--accent);
+}
+
+/* Dashed or dotted: every line the brand draws (they all read --border-style), cards and rules alike. */
+.aphex-site[data-border-style='dashed'] {
+	--border-style: dashed;
+}
+.aphex-site[data-border-style='dotted'] {
+	--border-style: dotted;
+}
+.aphex-site:is([data-border-style='dashed'], [data-border-style='dotted']),
+.aphex-site:is([data-border-style='dashed'], [data-border-style='dotted']) .s-tone {
+	--border-width: 2px;
+}
+.aphex-site[data-shadows='hard'] :is(.s-card, .s-btn:not(.s-secondary)) {
+	box-shadow: var(--shadow);
+}
+
+/* Photographs: the brand's frame and treatment. */
+.aphex-site[data-image-shape='square'] .s-media {
+	border-radius: 0;
+}
+.aphex-site[data-image-shape='round'] .s-media {
+	border-radius: calc(var(--radius) + 12px);
+}
+.aphex-site[data-image-shape='arch'] .s-media {
+	/* Circular corners, never an ellipse: a huge radius is scaled down to fit, so the top is a true semicircle on a tall frame and a round-shouldered doorway on a wide one, never a stretched dome. */
+	border-radius: 100vmax 100vmax 0 0;
+}
+.aphex-site[data-image-tone='mono'] .s-media :is(img, video) {
+	filter: grayscale(1) contrast(1.06);
+}
+.aphex-site[data-image-tone='warm'] .s-media :is(img, video) {
+	filter: sepia(0.22) saturate(1.1) contrast(1.03) brightness(1.02);
+}
+.aphex-site[data-image-tone='tint'] .s-media :is(img, video) {
+	filter: grayscale(1) contrast(1.1);
+}
+.aphex-site[data-image-tone='tint'] .s-media::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: var(--accent);
+	mix-blend-mode: color;
+	pointer-events: none;
+}
+
+/*
+ * The hover layer: a card that links lifts 2px and its border darkens a step; a
+ * photograph inside a link zooms to 1.03 inside its own frame. Nothing tilts,
+ * glows or grows. Fine pointers only; keyboard focus shows the same state.
+ */
+.aphex-site .s-lift {
+	transition:
+		transform 120ms var(--ease),
+		border-color 120ms var(--ease),
+		box-shadow 120ms var(--ease);
+}
+.aphex-site .s-zoom {
+	display: block;
+	overflow: hidden;
+}
+.aphex-site .s-zoom img {
+	transition: transform 400ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+	.aphex-site .s-lift:hover {
+		transform: translateY(-2px);
+		transition-duration: 180ms;
+		border-color: color-mix(in srgb, var(--ink) 26%, transparent);
+		box-shadow: 0 12px 24px -12px color-mix(in srgb, var(--ink) 10%, transparent);
+	}
+	.aphex-site .s-lift:hover .s-zoom img,
+	.aphex-site a.s-zoom:hover img {
+		transform: scale(1.03);
+		transition-duration: 600ms;
+	}
+}
+.aphex-site .s-lift:focus-within {
+	border-color: color-mix(in srgb, var(--ink) 26%, transparent);
+}
+
+/*
+ * The hero's entrance, once on load: the heading rises, then what follows it
+ * fades up; the picture settles from 1.05. About a second, transform and opacity
+ * only, and nothing at all under reduced motion.
+ */
+@keyframes s-rise {
+	from {
+		opacity: 0;
+		transform: translateY(0.35em);
+	}
+}
+@keyframes s-fade-up {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+@keyframes s-settle {
+	from {
+		transform: scale(1.05);
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.aphex-site [data-enter] :is(h1, h2):first-of-type {
+		animation: s-rise 700ms var(--ease-enter) both;
+	}
+	.aphex-site [data-enter] [data-enter-step] {
+		animation: s-fade-up 520ms var(--ease-enter) both;
+		animation-delay: calc(350ms + var(--step, 0) * 60ms);
+	}
+	.aphex-site [data-enter] .s-media :is(img, video) {
+		animation: s-settle 1.1s var(--ease-enter) both;
+	}
+}
+
+.aphex-site .s-icon {
+	display: inline-grid;
+	place-items: center;
+	width: 3rem;
+	height: 3rem;
+	border-radius: calc(var(--radius) * 0.75);
+	background: var(--accent-soft);
+	font-size: var(--step-2);
+	line-height: 1;
+}
+/* An uploaded icon brings its own colours, and a plain one asks for none: no
+   tile. Said here, not in Icon.svelte, because a component's scoped rule has the
+   same weight as the one above and loses to it on order. */
+.aphex-site .s-icon:is(.own, .plain) {
+	background: none;
+	border-radius: 0;
+}
+
+/* What follows a section's content: its closing link row. */
+.aphex-site .s-after {
+	margin-top: calc(2.5rem * var(--space));
+}
+/* Under a centred heading, the closing buttons are centred too. */
+.aphex-site .s-container:has(> .s-head.s-center) > .s-links.s-after {
+	justify-content: center;
+}
+
+/* Buttons */
+.aphex-site .s-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+}
+.aphex-site .s-btn {
+	--btn-bg: var(--accent);
+	--btn-ink: var(--on-accent);
+	--btn-border: var(--accent);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	min-height: 3rem;
+	padding: 0 1.4rem;
+	border: 2px solid var(--btn-border);
+	border-radius: var(--radius-button);
+	background: var(--btn-bg);
+	color: var(--btn-ink);
+	font-weight: 500;
+	font-size: var(--step-0);
+	text-decoration: none;
+	white-space: nowrap;
+	transition:
+		transform 120ms var(--ease),
+		box-shadow 120ms var(--ease),
+		background-color 120ms var(--ease),
+		border-color 120ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+	.aphex-site .s-btn:hover {
+		transform: translateY(-1px);
+		transition-duration: 150ms;
+		--btn-bg: color-mix(in srgb, var(--accent) 86%, var(--ink));
+	}
+	.aphex-site .s-btn.s-secondary:hover {
+		--btn-bg: color-mix(in srgb, var(--ink) 5%, transparent);
+	}
+}
+.aphex-site .s-btn:active {
+	transform: translateY(1px) scale(0.985);
+	transition-duration: 90ms;
+}
+.aphex-site .s-btn.s-secondary {
+	--btn-bg: transparent;
+	--btn-ink: var(--ink);
+	--btn-border: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.aphex-site .s-btn.s-secondary:hover {
+	--btn-border: var(--ink);
+}
+.aphex-site .s-btn.s-small-btn {
+	min-height: 2.5rem;
+	padding: 0 1rem;
+	font-size: var(--step--1);
+}
+.aphex-site .s-textlink {
+	font-weight: 500;
+	text-decoration: none;
+	background:
+		linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat,
+		linear-gradient(
+				color-mix(in srgb, currentColor 25%, transparent),
+				color-mix(in srgb, currentColor 25%, transparent)
+			)
+			0 100% / 100% 1px no-repeat;
+	padding-bottom: 2px;
+	transition: background-size 150ms var(--ease);
+}
+.aphex-site .s-textlink:hover {
+	background-size:
+		100% 1px,
+		100% 1px;
+}
+.aphex-site .s-textlink span {
+	display: inline-block;
+	transition: transform 150ms var(--ease);
+}
+.aphex-site .s-textlink:hover span {
+	transform: translateX(3px);
+}
+.aphex-site[data-buttons='tonal'] .s-btn:not(.s-secondary) {
+	--btn-bg: color-mix(in srgb, var(--accent) 14%, var(--bg));
+	--btn-ink: color-mix(in srgb, var(--accent) 75%, var(--ink));
+	--btn-border: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+	.aphex-site[data-buttons='tonal'] .s-btn:not(.s-secondary):hover {
+		--btn-bg: color-mix(in srgb, var(--accent) 24%, var(--bg));
+	}
+}
+.aphex-site[data-buttons='outline'] .s-btn:not(.s-secondary) {
+	--btn-bg: transparent;
+	--btn-ink: var(--ink);
+	--btn-border: var(--ink);
+}
+@media (hover: hover) and (pointer: fine) {
+	.aphex-site[data-buttons='outline'] .s-btn:not(.s-secondary):hover {
+		--btn-bg: var(--ink);
+		--btn-ink: var(--bg);
+	}
+}
+/* Underlined text: every button drawn as a link, the main one in the accent. */
+.aphex-site[data-buttons='text'] .s-btn {
+	--btn-bg: transparent;
+	--btn-border: transparent;
+	--btn-ink: var(--ink);
+	min-height: 2.75rem;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.3em;
+}
+.aphex-site[data-buttons='text'] .s-btn:not(.s-secondary) {
+	--btn-ink: var(--accent-text);
+}
+.aphex-site[data-buttons='text'] .s-links {
+	column-gap: 1.75rem;
+}
+@media (hover: hover) and (pointer: fine) {
+	.aphex-site[data-buttons='text'] .s-btn:hover,
+	.aphex-site[data-buttons='text'] .s-btn.s-secondary:hover {
+		--btn-bg: transparent;
+		transform: none;
+		text-decoration-thickness: 2px;
+	}
+}
+/* Menu lettering in the heading face (the header's menu links and dropdown labels). */
+.aphex-site[data-nav-text='heading'] header :is(nav a, nav summary) {
+	font-family: var(--font-heading);
+	font-weight: var(--heading-weight);
+	text-transform: var(--heading-transform);
+	letter-spacing: max(0em, var(--heading-tracking));
+	font-size: var(--step--1);
+}
+
+/* Button lettering in the heading face, with its weight and case. */
+.aphex-site[data-button-text='heading'] .s-btn {
+	font-family: var(--font-heading);
+	font-weight: var(--heading-weight);
+	text-transform: var(--heading-transform);
+	letter-spacing: max(0em, var(--heading-tracking));
+}
+
+/*
+ * Cards on a coloured section, as the page: the brand's own ground and ink laid
+ * on the colour, the way a white card sits on an orange band.
+ */
+.aphex-site[data-cards='page']
+	.s-tone:is([data-tone='accent'], [data-tone='highlight'], [data-tone='inverse'])
+	.s-card {
+	--bg: var(--brand-bg);
+	--ink: var(--brand-ink);
+	--surface: var(--brand-surface);
+	--accent: var(--brand-accent);
+	--on-accent: var(--brand-on-accent);
+	--accent-text: var(--brand-accent-text);
+	--accent-large: var(--brand-accent-large);
+	--accent2: var(--brand-accent2);
+	--accent2-text: var(--brand-accent2-text);
+	--muted: color-mix(in srgb, var(--brand-ink) 68%, var(--brand-bg));
+	--line: color-mix(in srgb, var(--brand-ink) 13%, transparent);
+	--raised: color-mix(in srgb, var(--brand-bg) 92%, white);
+	--accent-soft: color-mix(in srgb, var(--brand-accent2) 14%, var(--brand-bg));
+	color: var(--ink);
+}
+
+.aphex-site[data-buttons='block'] .s-btn {
+	min-height: 3.25rem;
+	padding: 0 1.75rem;
+	border-radius: 2px;
+}
+
+/* Chips: trust points, tags */
+.aphex-site .s-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.25rem;
+	font-size: var(--step--1);
+	color: var(--muted);
+}
+.aphex-site .s-chips li::before {
+	content: '✓';
+	color: var(--accent);
+	font-weight: 800;
+	margin-inline-end: 0.4rem;
+}
+.aphex-site .s-tag {
+	display: inline-block;
+	padding: 0.1rem 0.55rem;
+	border-radius: 999px;
+	background: var(--accent-soft);
+	color: var(--accent-ink);
+	font-size: var(--step--2);
+	font-weight: 700;
+	line-height: 1.6;
+}
+
+/* Rich text */
+.aphex-site .s-prose {
+	display: grid;
+	gap: 1.1em;
+	font-size: var(--step-0);
+}
+/* Headings in running text: each level smaller than the one above, h1 the
+   biggest, all in the brand's heading face, with more room above than below so a
+   heading belongs to what follows it. */
+.aphex-site .s-prose :where(h1, h2, h3, h4, h5, h6) {
+	font-family: var(--font-heading);
+	font-weight: var(--heading-weight);
+	letter-spacing: var(--heading-tracking);
+	text-transform: var(--heading-transform);
+	font-style: var(--heading-style);
+	line-height: 1.12;
+	margin-top: 0.75em;
+	margin-bottom: -0.35em;
+}
+.aphex-site .s-prose > :where(:first-child) {
+	margin-top: 0;
+}
+/* In running text the ramp starts one step below a section's heading: an h1 in a
+   Text block is as big as a section heading, never bigger, so it can't outshout
+   the page around it. */
+.aphex-site .s-prose :where(h1) {
+	font-size: var(--step-4);
+	line-height: 1.04;
+}
+.aphex-site .s-prose :where(h2) {
+	font-size: var(--step-3);
+	line-height: 1.08;
+}
+.aphex-site .s-prose :where(h3) {
+	font-size: var(--step-2);
+	line-height: 1.15;
+}
+.aphex-site .s-prose :where(h4) {
+	font-size: var(--step-1);
+	line-height: 1.25;
+}
+.aphex-site .s-prose :where(h5) {
+	font-size: var(--step-0);
+	line-height: 1.35;
+}
+.aphex-site .s-prose :where(h6) {
+	font-size: var(--step--1);
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--muted);
+}
+.aphex-site .s-prose :where(strong, b) {
+	font-weight: 650;
+}
+.aphex-site .s-prose :where(code) {
+	font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+	font-size: 0.9em;
+	padding: 0.1em 0.35em;
+	border-radius: 0.3em;
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+/* The Text block, centred: lists keep their markers beside their lines. */
+.aphex-site .s-prose.s-prose-center {
+	text-align: center;
+	justify-items: center;
+}
+.aphex-site .s-prose.s-prose-center :where(ul, ol) {
+	list-style-position: inside;
+	padding-inline-start: 0;
+}
+.aphex-site .s-prose.s-prose-center :where(blockquote) {
+	border-inline-start: 0;
+	padding-inline-start: 0;
+}
+.aphex-site .s-prose :where(ul) {
+	list-style: disc;
+	padding-inline-start: 1.4em;
+}
+.aphex-site .s-prose :where(ol) {
+	list-style: decimal;
+	padding-inline-start: 1.4em;
+}
+.aphex-site .s-prose :where(li + li) {
+	margin-top: 0.35em;
+}
+.aphex-site .s-prose :where(a:not(.s-btn)) {
+	color: var(--accent-ink);
+	text-underline-offset: 3px;
+}
+.aphex-site .s-prose :where(blockquote) {
+	border-inline-start: 3px solid var(--accent);
+	padding-inline-start: 1.1em;
+	font-size: var(--step-1);
+	color: var(--muted);
+}
+.aphex-site .s-prose :where(img) {
+	border-radius: var(--radius);
+}
+
+/* Forms */
+.aphex-site .s-field {
+	display: grid;
+	gap: 0.4rem;
+	font-size: var(--step--1);
+}
+.aphex-site .s-label {
+	font-weight: 650;
+}
+.aphex-site .s-input {
+	width: 100%;
+	min-height: 3rem;
+	padding: 0.7rem 0.9rem;
+	border: max(1.5px, var(--border-width)) solid
+		color-mix(in srgb, var(--ink) var(--input-line, 18%), transparent);
+	border-radius: calc(var(--radius) * 0.6);
+	background: var(--raised);
+	color: var(--ink);
+}
+.aphex-site .s-input:focus {
+	outline: none;
+	border-color: var(--accent);
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.aphex-site .s-input[aria-invalid='true'] {
+	border-color: #dc2626;
+}
+.aphex-site .s-error {
+	color: #dc2626;
+	font-size: var(--step--1);
+	font-weight: 600;
+}
+
+/*
+ * Grounds and frames: any element with a style object (a container in a custom
+ * section, a block's wrapper). Layers compose through custom properties, so a
+ * gradient, a pattern and grain stack in one background-image.
+ */
+.aphex-site [data-ground] {
+	position: relative;
+	isolation: isolate;
+	background-image: var(--grain-layer, none), var(--texture-layer, none), var(--fill-layer, none);
+	background-size: var(--grain-size, auto), var(--texture-size, auto), auto;
+}
+.aphex-site [data-fill='linear'] {
+	--fill-layer: linear-gradient(var(--fill-angle, 135deg), var(--bg), var(--fill-to));
+}
+.aphex-site [data-fill='radial'] {
+	--fill-layer: radial-gradient(120% 90% at 50% 40%, var(--fill-to), var(--bg));
+}
+.aphex-site [data-grain] {
+	/* Felt more than seen: a texture, never a speckle (noise at about a tenth). */
+	--grain-size: 220px 220px;
+	--grain-layer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.16 0 0 0 -0.05'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* A block with a pattern of its own paints its ground, so its pattern replaces the
+   page's (Background texture) instead of landing on top of it, offset: two grids. */
+.aphex-site [data-ground][data-texture] {
+	background-color: var(--bg);
+}
+/* One layer each: grid paper as a single conic gradient, so textures stack with a gradient and grain. */
+.aphex-site [data-texture='grid'] {
+	--texture-size: 32px 32px;
+	--texture-layer: conic-gradient(
+		from 90deg at 1px 1px,
+		transparent 90deg,
+		color-mix(in srgb, var(--ink) 13%, transparent) 0
+	);
+}
+.aphex-site [data-texture='dots'] {
+	--texture-size: 20px 20px;
+	--texture-layer: radial-gradient(
+		color-mix(in srgb, var(--ink) 22%, transparent) 1.2px,
+		transparent 1.6px
+	);
+}
+.aphex-site [data-texture='lines'] {
+	--texture-size: 100% 32px;
+	--texture-layer: linear-gradient(
+		transparent 31px,
+		color-mix(in srgb, var(--ink) 9%, transparent) 31px
+	);
+}
+/* A faded pattern: drawn on a layer of its own, so the mask fades the pattern and not the contents. */
+.aphex-site [data-ground][data-texture-fade] {
+	background-image: var(--grain-layer, none), var(--fill-layer, none);
+	background-size: var(--grain-size, auto), auto;
+}
+.aphex-site [data-ground][data-texture-fade]::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	pointer-events: none;
+	background-image: var(--texture-layer);
+	background-size: var(--texture-size);
+	background-position: center top;
+	-webkit-mask-image: var(--texture-mask);
+	mask-image: var(--texture-mask);
+}
+.aphex-site [data-texture-fade='edges'] {
+	--texture-mask: radial-gradient(ellipse 65% 60% at 50% 40%, #000 25%, transparent 85%);
+}
+.aphex-site [data-texture-fade='down'] {
+	--texture-mask: linear-gradient(to bottom, #000 20%, transparent 90%);
+}
+/* A photograph behind the contents, with a scrim of fixed colours so text on it reads. */
+.aphex-site .s-ground-photo {
+	position: absolute !important;
+	inset: 0;
+	z-index: -2;
+	border-radius: inherit !important;
+}
+.aphex-site .s-ground-scrim {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+}
+.aphex-site [data-scrim='dark'] {
+	--ink: #ffffff;
+	--muted: rgb(255 255 255 / 0.84);
+	--accent-text: #ffffff;
+	--accent-large: #ffffff;
+	--accent2-text: #ffffff;
+	--line: rgb(255 255 255 / 0.3);
+	color: #ffffff;
+}
+.aphex-site [data-scrim='dark'] > .s-ground-scrim {
+	background: rgb(0 0 0 / 0.55);
+}
+.aphex-site [data-scrim='light'] {
+	--ink: var(--brand-ink);
+	--muted: color-mix(in srgb, var(--brand-ink) 75%, transparent);
+	color: var(--brand-ink);
+}
+.aphex-site [data-scrim='light'] > .s-ground-scrim {
+	background: color-mix(in srgb, var(--brand-bg) 78%, transparent);
+}
+.aphex-site [data-scrim='brand'] {
+	--ink: var(--brand-on-inverse);
+	--muted: color-mix(in srgb, var(--brand-on-inverse) 80%, transparent);
+	--accent-text: var(--brand-accent-on-inverse);
+	color: var(--brand-on-inverse);
+}
+.aphex-site [data-scrim='brand'] > .s-ground-scrim {
+	background: color-mix(in srgb, var(--brand-inverse) 80%, transparent);
+}
+
+/* Frames */
+.aphex-site .s-node {
+	min-width: 0;
+	/* A container fills its column, whatever the column's alignment: a carousel or a
+	   grid sized to its contents would be as wide as all of its items. */
+	justify-self: stretch;
+	align-self: stretch;
+	border-radius: var(--radius);
+}
+.aphex-site .s-node[data-radius='none'] {
+	border-radius: 0;
+}
+.aphex-site .s-node[data-radius='large'] {
+	border-radius: calc(var(--radius) + 16px);
+}
+.aphex-site .s-node[data-radius='pill'] {
+	border-radius: 999px;
+}
+.aphex-site [data-pad='s'] {
+	--pad: calc(1rem * var(--space));
+}
+.aphex-site [data-pad='m'] {
+	--pad: calc(1.6rem * var(--space));
+}
+.aphex-site [data-pad='l'] {
+	--pad: calc(2.5rem * var(--space));
+}
+.aphex-site [data-pad='xl'] {
+	--pad: calc(clamp(2.5rem, 5vw, 4.5rem) * var(--space));
+}
+.aphex-site [data-pad] {
+	padding: var(--pad);
+}
+.aphex-site [data-border='line'] {
+	border: var(--border-width, 1px) var(--border-style, solid) var(--line);
+}
+.aphex-site [data-border='bold'] {
+	border: 2px var(--border-style, solid) var(--ink);
+}
+.aphex-site [data-shadow='soft'] {
+	box-shadow:
+		0 1px 2px color-mix(in srgb, var(--brand-ink) 6%, transparent),
+		0 14px 34px -14px color-mix(in srgb, var(--brand-ink) 22%, transparent);
+}
+.aphex-site [data-shadow='hard'] {
+	box-shadow: 5px 5px 0 var(--shadow-ink, var(--ink));
+}
+.aphex-site [data-minh='s'] {
+	min-height: 12rem;
+}
+.aphex-site [data-minh='m'] {
+	min-height: 20rem;
+}
+.aphex-site [data-minh='l'] {
+	min-height: 32rem;
+}
+.aphex-site [data-minh='screen'] {
+	min-height: 100svh;
+}
+.aphex-site [data-maxw='wide'] > * {
+	max-width: 44rem;
+}
+.aphex-site [data-maxw='narrow'] > * {
+	max-width: 30rem;
+}
+.aphex-site [data-align='center'] {
+	text-align: center;
+	--node-justify: center;
+}
+.aphex-site [data-align='end'] {
+	text-align: end;
+	--node-justify: end;
+}
+@media (max-width: 760px) {
+	.aphex-site [data-hide='phones'] {
+		display: none !important;
+	}
+}
+@media (min-width: 761px) {
+	.aphex-site [data-hide='desktop'] {
+		display: none !important;
+	}
+}
+
+/*
+ * Motion. Lively: each section after the first rises into place as it scrolls into
+ * view (scroll-driven, so no script; browsers without it just show the page).
+ * Movement only, never a fade from nothing: a section not yet scrolled to (by a
+ * full-page screenshot, a link preview, the site maker's own look at its work)
+ * is still all there. Still: nothing moves, as under reduced motion.
+ */
+@keyframes s-reveal {
+	from {
+		transform: translateY(2.5rem);
+	}
+}
+@supports (animation-timeline: view()) {
+	@media (prefers-reduced-motion: no-preference) {
+		.aphex-site[data-motion='lively'] .s-tone:not(:first-child) > * {
+			animation: s-reveal linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 30%;
+		}
+	}
+}
+/*
+ * Comes in ([data-enter], a custom section's container or column): the same
+ * scroll-driven arrival, chosen per thing. Moved into place, never faded from
+ * nothing. Not on a site whose Motion is Still (below), nor under reduced motion.
+ */
+@keyframes s-enter-rise {
+	from {
+		transform: translateY(3rem);
+	}
+}
+@keyframes s-enter-left {
+	from {
+		transform: translateX(-4rem);
+	}
+}
+@keyframes s-enter-right {
+	from {
+		transform: translateX(4rem);
+	}
+}
+@keyframes s-enter-grow {
+	from {
+		transform: scale(0.9);
+	}
+}
+@supports (animation-timeline: view()) {
+	@media (prefers-reduced-motion: no-preference) {
+		.aphex-site [data-enter] {
+			animation: linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 45%;
+		}
+		.aphex-site [data-enter='rise'] {
+			animation-name: s-enter-rise;
+		}
+		.aphex-site [data-enter='left'] {
+			animation-name: s-enter-left;
+		}
+		.aphex-site [data-enter='right'] {
+			animation-name: s-enter-right;
+		}
+		.aphex-site [data-enter='grow'] {
+			animation-name: s-enter-grow;
+		}
+	}
+}
+
+/* Exact sizes (a custom section's container, style.ts): never wider than the space it's in. */
+.aphex-site [data-exact-w] {
+	width: min(100%, var(--exact-w));
+}
+.aphex-site [data-exact-h] {
+	min-height: var(--exact-h);
+}
+
+/*
+ * On the pointer ([data-hover], a custom section's container): lifts, its photo
+ * zooms, or it shows the rest: everything after its first thing is tucked away
+ * until the pointer is over it or the keyboard is in it. On a touch screen,
+ * which has no hover, all of it shows.
+ */
+.aphex-site [data-hover] {
+	transition:
+		transform 0.3s var(--ease, ease),
+		box-shadow 0.3s var(--ease, ease);
+}
+.aphex-site [data-hover='lift']:is(:hover, :focus-within) {
+	transform: translateY(-4px);
+	box-shadow: 0 18px 40px -24px rgb(0 0 0 / 0.45);
+}
+.aphex-site [data-hover='zoom'] :is(img, video) {
+	transition: scale 0.6s var(--ease, ease);
+}
+.aphex-site [data-hover='zoom']:is(:hover, :focus-within) :is(img, video) {
+	scale: 1.05;
+}
+/* Its parts are its children after the background photo, scrim and the box's link layer. */
+@media (hover: hover) and (pointer: fine) {
+	.aphex-site
+		[data-hover='reveal']
+		> :not(.s-ground-photo, .s-ground-scrim, .n-box-link):not(
+			:nth-child(1 of :not(.s-ground-photo, .s-ground-scrim, .n-box-link))
+		) {
+		opacity: 0;
+		translate: 0 0.75rem;
+		transition:
+			opacity 0.3s ease,
+			translate 0.35s var(--ease, ease);
+	}
+	/* The same selector as the one above, so this one wins by coming second: a
+	   shorter one loses to that rule's extra `:not(:nth-child(...))` and never shows. */
+	.aphex-site
+		[data-hover='reveal']:is(:hover, :focus-within)
+		> :not(.s-ground-photo, .s-ground-scrim, .n-box-link):not(
+			:nth-child(1 of :not(.s-ground-photo, .s-ground-scrim, .n-box-link))
+		) {
+		opacity: 1;
+		translate: 0 0;
+	}
+}
+
+.aphex-site[data-motion='none'] *,
+.aphex-site[data-motion='none'] *::before,
+.aphex-site[data-motion='none'] *::after {
+	animation: none !important;
+	transition: none !important;
+}
+.aphex-site[data-motion='none'] :is(.s-lift, .s-btn, .s-zoom img):is(:hover, :active) {
+	transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.aphex-site *,
+	.aphex-site *::before,
+	.aphex-site *::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+	}
+}
+
+/*
+ * Photo options (site/framing.ts, set per photo): fit, the part kept in view,
+ * zoom from it, and colour over the brand's. `scale` is its own property, so the
+ * hover zoom's transform still applies on top. Doubled classes: over the brand.
+ */
+.aphex-site .s-media :is(img, video) {
+	object-position: var(--focus, 50% 50%);
+	transform-origin: var(--focus, 50% 50%);
+	scale: var(--zoom, 1);
+}
+/* Nothing behind a whole photo, rather than the frame's colour either side of it. */
+.aphex-site .s-media.s-media[data-backing='none'] {
+	background: none;
+}
+.aphex-site .s-media.s-media[data-fit='whole'] :is(img, video) {
+	object-fit: contain;
+}
+.aphex-site .s-media.s-media[data-tone] :is(img, video) {
+	filter: none;
+}
+.aphex-site .s-media.s-media[data-tone]::after {
+	content: none;
+}
+.aphex-site .s-media.s-media[data-tone='mono'] :is(img, video) {
+	filter: grayscale(1) contrast(1.06);
+}
+.aphex-site .s-media.s-media[data-tone='warm'] :is(img, video) {
+	filter: sepia(0.22) saturate(1.1) contrast(1.03) brightness(1.02);
+}
+.aphex-site .s-media.s-media[data-tone='tint'] :is(img, video) {
+	filter: grayscale(1) contrast(1.1);
+}
+.aphex-site .s-media.s-media[data-tone='tint']::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: var(--accent);
+	mix-blend-mode: color;
+	pointer-events: none;
+}

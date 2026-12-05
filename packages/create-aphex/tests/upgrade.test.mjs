@@ -27,7 +27,9 @@ import {
 	moveLoginUrl,
 	pointResetLinkAtAdmin,
 	removeInvitationHook,
-	renameLocalsAuth
+	renameLocalsAuth,
+	libModule,
+	useClientLists
 } from '../dist/upgrade/plan.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -776,4 +778,89 @@ test('packages installed from a file, a link or the workspace are left as they a
 	assert.ok(!plan.packages.includes('@aphexcms/plugin-redirects'));
 	assert.ok(plan.packages.includes('@aphexcms/cms-core'));
 	rmSync(dir, { recursive: true, force: true });
+});
+
+test("the old template's config reads its schemas and plugins from aphex.client.ts", () => {
+	const plan = buildUpgradePlan(detectApp(oldApp()));
+	const config = plan.changes.find((change) => change.path === 'aphex.config.ts').content;
+	assert.match(config, /^\tclient: aphexClient,$/m);
+	assert.match(config, /^import \{ aphexClient \} from '\.\/src\/lib\/aphex\.client';$/m);
+	assert.doesNotMatch(config, /schemaTypes|import \{ plugins \}|^\tplugins,/m);
+	assert.doesNotMatch(config, /Single plugin entrypoint/);
+	// plugins.ts stays, as the client file still imports it.
+	const client = plan.changes.find((change) => change.path === 'src/lib/aphex.client.ts').content;
+	assert.match(client, /import \{ plugins \} from '\$lib\/plugins';/);
+});
+
+test('libModule reads the three ways of naming one file alike', () => {
+	for (const spec of [
+		'./src/lib/plugins.js',
+		'$lib/plugins',
+		'#lib/plugins.js',
+		'./src/lib/plugins/index.ts'
+	]) {
+		assert.equal(libModule(spec), 'plugins');
+	}
+	assert.equal(libModule('@aphexcms/plugin-seo'), undefined);
+});
+
+const CONFIG = `import { createCMSConfig } from '@aphexcms/cms-core/server';
+import { schemaTypes } from './src/lib/schemaTypes/index.js';
+import { plugins } from './src/lib/plugins.js';
+
+export default createCMSConfig({
+	schemaTypes,
+	plugins,
+	database: db
+});
+`;
+
+test('useClientLists moves lists a Kit 3 client imports with #lib', () => {
+	const client = `import { schemaTypes } from '#lib/schemaTypes/index.js';
+import { plugins } from '#lib/plugins.js';
+export const aphexClient = { schemas: schemaTypes, plugins, adminAuthClient };
+`;
+	const result = useClientLists(CONFIG, client);
+	assert.equal(result.kind, 'patched');
+	assert.equal(
+		result.code,
+		`import { createCMSConfig } from '@aphexcms/cms-core/server';
+import { aphexClient } from './src/lib/aphex.client';
+
+export default createCMSConfig({
+	client: aphexClient,
+	database: db
+});
+`
+	);
+});
+
+test('useClientLists leaves lists that may differ to the person', () => {
+	const client = `import { schemaTypes } from '$lib/schemaTypes';
+import { seoPlugin } from '@aphexcms/plugin-seo';
+export const aphexClient = { schemas: schemaTypes, plugins: [seoPlugin()], adminAuthClient };
+`;
+	const result = useClientLists(CONFIG, client);
+	assert.equal(result.kind, 'manual');
+	assert.match(result.instructions, /list their plugins separately/);
+});
+
+test("useClientLists won't move an environment value toward the browser", () => {
+	const config = CONFIG.replace(
+		'\tplugins,',
+		'\tplugins: [stripePlugin({ key: env.STRIPE_KEY })],'
+	);
+	const client = `import { schemaTypes } from '$lib/schemaTypes';
+export const aphexClient = { schemas: schemaTypes, plugins: [], adminAuthClient };
+`;
+	const result = useClientLists(config, client);
+	assert.equal(result.kind, 'manual');
+	assert.match(result.instructions, /pluginSettings/);
+});
+
+test('useClientLists leaves a config that already has client alone', () => {
+	assert.equal(
+		useClientLists('createCMSConfig({\n\tclient: aphexClient,\n});\n', '').kind,
+		'unchanged'
+	);
 });

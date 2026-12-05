@@ -228,7 +228,8 @@ export function createCMSHook(config: CMSConfigInput): Handle {
 			const pluginSettingsService = new PluginSettingsService(
 				databaseAdapter,
 				partResolver,
-				currentConfig.security?.secretEncryptionKey ?? null
+				currentConfig.security?.secretEncryptionKey ?? null,
+				currentConfig.pluginSettings
 			);
 
 			const apiApp = createAphexApi();

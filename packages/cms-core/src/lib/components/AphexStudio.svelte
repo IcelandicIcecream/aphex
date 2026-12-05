@@ -11,6 +11,7 @@
 	 * needs editing.
 	 */
 	import { onMount } from 'svelte';
+	import { warnOnPluginDrift } from '../admin/plugin-drift';
 	import { fade } from 'svelte/transition';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { Activity, ExternalLink, House } from '@lucide/svelte';
@@ -72,6 +73,11 @@
 		components = {},
 		sidebar = {}
 	} = config;
+
+	// In dev: an app that lists its plugins in both files gets told when the lists
+	// differ, since the engine then runs plugins the admin doesn't show, or the other way.
+	// svelte-ignore state_referenced_locally
+	if (data.serverPlugins) warnOnPluginDrift(data.serverPlugins, plugins);
 
 	// `customization.branding.title` in the server config is the source of truth.
 	const title = $derived(config.title ?? data.title ?? 'Aphex CMS');

@@ -101,6 +101,12 @@ export async function resolveCMSConfig(input: CMSConfigInput): Promise<CMSConfig
  * them be declared inline in one file with no shared singleton modules.
  */
 async function resolve(input: CMSConfigInput): Promise<ResolvedAphex> {
+	// `createCMSConfig` has already filled these in from `client`; a config built
+	// without it gets the client file's lists as they are.
+	const lists = {
+		schemaTypes: input.schemaTypes ?? input.client?.schemas ?? [],
+		plugins: input.plugins ?? input.client?.plugins
+	};
 	const building = await isBuilding();
 	let database: DatabaseAdapter;
 	let connected: ResolvedDatabase | null = null;
@@ -114,12 +120,13 @@ async function resolve(input: CMSConfigInput): Promise<ResolvedAphex> {
 		database = input.database;
 	}
 
-	if (!input.auth) return { config: { ...input, database, auth: undefined }, database: connected };
+	if (!input.auth)
+		return { config: { ...input, ...lists, database, auth: undefined }, database: connected };
 
 	const { provider, tables: _tables, ...auth } = input.auth;
 	if (typeof provider !== 'function') {
 		return {
-			config: { ...input, database, auth: { ...auth, provider } },
+			config: { ...input, ...lists, database, auth: { ...auth, provider } },
 			database: connected
 		};
 	}
@@ -134,6 +141,7 @@ async function resolve(input: CMSConfigInput): Promise<ResolvedAphex> {
 	return {
 		config: {
 			...input,
+			...lists,
 			database,
 			auth: {
 				...auth,

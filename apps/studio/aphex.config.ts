@@ -18,10 +18,9 @@ import { pgliteAdapter } from '@aphexcms/postgresql-adapter/pglite';
 import { resendAdapter } from '@aphexcms/resend-adapter';
 import { sqliteAdapter } from '@aphexcms/sqlite-adapter';
 import { s3Storage } from '@aphexcms/storage-s3';
-import { schemaTypes } from './src/lib/schemaTypes/index.js';
-// Single plugin entrypoint. Declared once in a client-safe file (the admin imports
-// the same array for component parts); the server ingests its schema/route parts here.
-import { plugins } from './src/lib/plugins.js';
+// Schemas and plugins are listed once, in the client config: the admin needs them in
+// the browser, and the server reads them from there.
+import { aphexClient } from './src/lib/aphex.client';
 import { authOptions, bootstrapPolicy } from './src/lib/server/auth/auth.config';
 import { SlowQueryLogger } from './src/lib/server/db/query-logger';
 import { emailConfig, reportEmailStatus } from './src/lib/server/email/config';
@@ -150,8 +149,7 @@ if (!building) reportEmailStatus(email);
 const authUrl = env.AUTH_URL || env.BETTER_AUTH_URL;
 
 export default createCMSConfig({
-	schemaTypes,
-	plugins,
+	client: aphexClient,
 
 	database: selectDatabase(),
 	storage: selectStorage(),

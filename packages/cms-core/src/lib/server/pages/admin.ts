@@ -58,6 +58,9 @@ export function createAdminLoad() {
 		return {
 			...view,
 			title: event.locals.aphexCMS.config.customization?.branding?.title,
+			...(import.meta.env.DEV && {
+				serverPlugins: (event.locals.aphexCMS.config.plugins ?? []).map((plugin) => plugin.name)
+			}),
 			standalone,
 			shell: hasShell ? await loadShell(event.locals, auth) : null,
 			rbac: hasShell

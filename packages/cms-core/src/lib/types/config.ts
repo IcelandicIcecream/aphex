@@ -152,7 +152,9 @@ export type AuthProviderFactory = (
  * What `aphex.config.ts` may declare: `CMSConfig`, except that `database` and
  * `auth.provider` can be deferred. `resolveCMSConfig` turns this into a `CMSConfig`.
  */
-export type CMSConfigInput = Omit<CMSConfig, 'database' | 'auth'> & {
+export type CMSConfigInput = Omit<CMSConfig, 'database' | 'auth' | 'schemaTypes'> & {
+	/** Left out when `client` gives them, which is the usual way. */
+	schemaTypes?: SchemaType[];
 	database: DatabaseAdapter | DatabaseDescriptor;
 	auth?: Omit<NonNullable<CMSConfig['auth']>, 'provider'> & {
 		provider: AuthProvider | AuthProviderFactory;
@@ -230,11 +232,39 @@ export interface RoleNoticeEmailTemplate {
 /** What to run once the organization is gone, if anything. */
 export type OrganizationDeleteCleanup = void | (() => Promise<void> | void);
 
+/** The part of `aphex.client.ts` the server reads: the schemas and plugins it lists. */
+export interface CMSClientLists {
+	schemas: SchemaType[];
+	plugins?: CMSPlugin[];
+}
+
 export interface CMSConfig {
 	schemaTypes: SchemaType[];
 	database: DatabaseAdapter;
 	/**
-	 * Build-time plugins. Each contributes typed "parts" (schemas, server routes,
+	 * The app's `aphex.client.ts` (`client: aphexClient`), so its schemas and plugins
+	 * are listed once, there. The admin needs them in the browser and the engine on
+	 * the server; the server can import the client file, the browser can't import
+	 * this one. `schemaTypes` and `plugins` here, when given, are used instead.
+	 *
+	 * Plugin options travel to the browser with the client file, so they are for
+	 * settings that may be public. Keys and passwords go in a plugin's `secret`
+	 * settings, which only its server code reads.
+	 */
+	client?: CMSClientLists;
+	/**
+	 * Plugin settings set for the whole deployment, by plugin id: the place for a
+	 * key every organization shares. This file only runs on the server, so read
+	 * them from the environment here, never write them into `aphex.client.ts`,
+	 * which also loads in the browser. An organization's own saved value, from its
+	 * plugin settings page, wins over these.
+	 *
+	 * @example
+	 * pluginSettings: { stripe: { secretKey: env.STRIPE_SECRET_KEY } }
+	 */
+	pluginSettings?: Record<string, Record<string, unknown>>;
+	/**
+	 * Build-time plugins. Usually left out: `client` gives them. Each contributes typed "parts" (schemas, server routes,
 	 * document actions, admin tools, field components, capabilities). Schema parts
 	 * are merged into `schemaTypes` at config time; the rest are indexed by a part
 	 * resolver on `event.locals.aphexCMS.partResolver`. See the plugins module.

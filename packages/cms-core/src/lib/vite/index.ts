@@ -63,7 +63,7 @@ export interface AphexTypegenOptions {
 	 * Client-safe plugin registry (exporting `plugins`), passed to `aphex generate:types`
 	 * so plugin schema-transforms run during codegen — e.g. a plugin `type: 'color'`
 	 * desugars into its object shape instead of generating as `unknown`.
-	 * Default `src/lib/plugins.ts`; pass `false` to skip.
+	 * Default `src/lib/plugins.ts` when it exists, else `src/lib/aphex.client.ts`; pass `false` to skip.
 	 */
 	plugins?: string | false;
 	/** Regenerate once when the dev server starts (catches edits made while it was down). Default `true`. */
@@ -121,7 +121,9 @@ export function aphexHMR(options: AphexHMROptions = {}): Plugin {
 				const normalized = file.replace(/\\/g, '/');
 				return (
 					(normalized.includes(schemaDir) && normalized.endsWith('.ts')) ||
-					normalized.endsWith(`/${configFile}`)
+					normalized.endsWith(`/${configFile}`) ||
+					// Where schemas and plugins are listed, when the config takes them from `client`.
+					normalized.endsWith('/src/lib/aphex.client.ts')
 				);
 			}
 
@@ -363,12 +365,16 @@ function aphexWatchUnfilter(): Plugin {
  * `generate:types` package script runs), debounced and coalesced so rapid saves collapse into one
  * run and overlapping runs don't pile up.
  */
+/** Where an app lists its plugins, in the order type generation looks. */
+const PLUGIN_LIST_FILES = ['src/lib/plugins.ts', 'src/lib/aphex.client.ts'];
+
 function aphexTypegen(options: AphexTypegenOptions = {}): Plugin {
 	const schema = options.schema ?? 'src/lib/schemaTypes/index.ts';
 	const output = options.output ?? 'src/lib/generated-types.ts';
 	// Plugin registry so schema-transforms run during codegen. Only passed when the file
 	// exists, so a project without `plugins.ts` still generates types fine.
-	const pluginsOpt = options.plugins ?? 'src/lib/plugins.ts';
+	// `src/lib/plugins.ts` when the app has one, else the client config that lists them.
+	const pluginsOpt = options.plugins;
 	const runOnStart = options.runOnStart ?? true;
 	const schemaDir = '/schemaTypes/';
 
@@ -392,7 +398,11 @@ function aphexTypegen(options: AphexTypegenOptions = {}): Plugin {
 				const useLocal = existsSync(localBin);
 				const cmd = useLocal ? localBin : process.platform === 'win32' ? 'npx.cmd' : 'npx';
 				// Pass the plugins registry as the 3rd positional arg only when it exists.
-				const pluginsArg = pluginsOpt && existsSync(join(root, pluginsOpt)) ? [pluginsOpt] : [];
+				const pluginsFile =
+					pluginsOpt === false
+						? undefined
+						: (pluginsOpt ?? PLUGIN_LIST_FILES.find((file) => existsSync(join(root, file))));
+				const pluginsArg = pluginsFile && existsSync(join(root, pluginsFile)) ? [pluginsFile] : [];
 				const args = useLocal
 					? ['generate:types', schema, output, ...pluginsArg]
 					: ['--no-install', 'aphex', 'generate:types', schema, output, ...pluginsArg];

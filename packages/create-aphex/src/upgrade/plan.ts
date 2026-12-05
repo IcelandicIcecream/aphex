@@ -414,6 +414,166 @@ const ROUTE_LINKS: Record<string, string[]> = {
 };
 
 /**
+ * The file an import points at, whichever way it's spelled: `./src/lib/x` from the
+ * config, `$lib/x` (Kit 2) or `#lib/x.js` (Kit 3) from the client file, with or without
+ * an extension or `/index`. `undefined` for a package import.
+ */
+export function libModule(specifier: string): string | undefined {
+	const match = specifier.match(/^(?:\.\/src\/lib|\$lib|#lib|\.)\/(.+)$/);
+	if (!match) return undefined;
+	return match[1].replace(/\.(?:js|ts)$/, '').replace(/\/index$/, '');
+}
+
+/** The module each named import in `source` comes from, by local name. */
+function namedImports(source: string): Map<string, { specifier: string; statement: string }> {
+	const found = new Map<string, { specifier: string; statement: string }>();
+	for (const match of source.matchAll(
+		/^import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"];?[ \t]*\r?\n/gm
+	)) {
+		for (const part of match[1].split(',')) {
+			const name = part
+				.trim()
+				.split(/\s+as\s+/)
+				.pop()
+				?.trim();
+			if (name && !name.startsWith('type ')) {
+				found.set(name, { specifier: match[2], statement: match[0] });
+			}
+		}
+	}
+	return found;
+}
+
+/** A property of the object passed to `createCMSConfig` or of `aphexClient`, as written. */
+function property(source: string, key: string): { line: string; value: string } | undefined {
+	const match = source.match(
+		new RegExp(`^([ \\t]*)${key}(?:\\s*:\\s*([^,\\n]+?))?\\s*,?[ \\t]*\\r?\\n`, 'm')
+	);
+	if (!match) return undefined;
+	return { line: match[0], value: (match[2] ?? key).trim() };
+}
+
+/** A property of the client config, on its own line or not: its value as written. */
+function clientProperty(source: string, key: string): { line: string; value: string } | undefined {
+	const match = source.match(
+		new RegExp(`(?:^|[{,])\\s*${key}\\s*(?::\\s*(\\[[^\\]]*\\]|[^,}\\n]+))?\\s*(?=[,}\\n])`, 'm')
+	);
+	if (!match) return undefined;
+	return { line: match[0], value: (match[1] ?? key).trim() };
+}
+
+/**
+ * Has `aphex.config.ts` read its schemas and plugins from `aphex.client.ts`
+ * (`client: aphexClient`) instead of listing them again, when both files list the
+ * same ones: the same names imported from the same files. Where they differ, the
+ * upgrade can't tell which list is right, so it says what to change instead.
+ */
+export function useClientLists(config: string, client: string | undefined): PatchResult {
+	if (/^\s*client\s*:/m.test(config) || !config.includes('createCMSConfig(')) {
+		return { kind: 'unchanged' };
+	}
+	const manual = (why: string): PatchResult => ({
+		kind: 'manual',
+		instructions: `${why}\nList schemas and plugins once, in src/lib/aphex.client.ts, and give createCMSConfig\n\`client: aphexClient\` in place of its \`schemaTypes\` and \`plugins\`.`
+	});
+	const schemas = property(config, 'schemaTypes');
+	if (!schemas) return { kind: 'unchanged' };
+	if (!client)
+		return manual(
+			'aphex.config.ts lists the schemas, and there is no aphex.client.ts to read them from.'
+		);
+	const plugins = property(config, 'plugins');
+
+	const configImports = namedImports(config);
+	const clientImports = namedImports(client);
+	const sourceOf = (
+		imports: Map<string, { specifier: string }>,
+		value: string
+	): string | undefined => {
+		if (!/^[A-Za-z_$][\w$]*$/.test(value)) return undefined;
+		const spec = imports.get(value)?.specifier;
+		return spec === undefined ? undefined : libModule(spec);
+	};
+
+	const pairs: Array<
+		[
+			string,
+			{ line: string; value: string } | undefined,
+			{ line: string; value: string } | undefined
+		]
+	> = [
+		['schemas', schemas, clientProperty(client, 'schemas')],
+		['plugins', plugins, clientProperty(client, 'plugins')]
+	];
+	for (const [what, server, browser] of pairs) {
+		if (!server) continue;
+		if (/\benv\.|process\.env/.test(server.value)) {
+			return {
+				kind: 'manual',
+				instructions: `aphex.config.ts gives a plugin a value from the environment, and aphex.client.ts\nloads in the browser, so moving the list there would ship it to every visitor.\nMove that value to \`pluginSettings\` in aphex.config.ts first, then list the plugins\nonce, in aphex.client.ts, and give createCMSConfig \`client: aphexClient\`.`
+			};
+		}
+		const fromServer = sourceOf(configImports, server.value);
+		const fromBrowser = browser ? sourceOf(clientImports, browser.value) : undefined;
+		if (!browser) {
+			return manual(
+				`aphex.config.ts lists ${what} that aphex.client.ts doesn't, so the admin doesn't have them.`
+			);
+		}
+		if (!fromServer || !fromBrowser || fromServer !== fromBrowser) {
+			return manual(
+				`aphex.config.ts and aphex.client.ts list their ${what} separately, so they may differ.\nCompare the two lists and keep the right one in aphex.client.ts.`
+			);
+		}
+	}
+
+	// Same lists: one `client` line where `schemaTypes` was, and `plugins` goes.
+	const indent = schemas.line.match(/^[ \t]*/)?.[0] ?? '\t';
+	let code = config.replace(schemas.line, `${indent}client: aphexClient,\n`);
+	if (plugins) code = code.replace(plugins.line, '');
+
+	// The imports only those lines used, with the comment written above one.
+	for (const value of [schemas.value, plugins?.value]) {
+		if (!value) continue;
+		const imported = configImports.get(value);
+		if (!imported) continue;
+		const rest = code.replace(imported.statement, '');
+		if (new RegExp(`\\b${value.replace(/\$/g, '\\$')}\\b`).test(rest)) continue;
+		const names =
+			imported.statement
+				.match(/\{([^}]*)\}/)?.[1]
+				.split(',')
+				.map((name) => name.trim())
+				.filter(Boolean) ?? [];
+		if (names.length > 1) {
+			const kept = names.filter((name) => name.split(/\s+as\s+/).pop() !== value);
+			code = code.replace(
+				imported.statement,
+				imported.statement.replace(/\{[^}]*\}/, `{ ${kept.join(', ')} }`)
+			);
+			continue;
+		}
+		code = code.replace(
+			new RegExp(
+				`(?:^[ \\t]*//[^\\n]*\\r?\\n)*${imported.statement.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+				'm'
+			),
+			''
+		);
+	}
+
+	// The client file's import, after the last import.
+	const lastImport = [...code.matchAll(/^import[^\n]*\r?\n/gm)].pop();
+	const line = "import { aphexClient } from './src/lib/aphex.client';\n";
+	code = lastImport
+		? code.slice(0, lastImport.index! + lastImport[0].length) +
+			line +
+			code.slice(lastImport.index! + lastImport[0].length)
+		: line + code;
+	return { kind: 'patched', code };
+}
+
+/**
  * Old apps read the session as `locals.auth`, which Aphex renamed `locals.aphexAuth`.
  * Only renamed when `app.d.ts` shows `auth` is Aphex's, since the name is now the app's own.
  */
@@ -593,6 +753,15 @@ export function buildUpgradePlan(app: AppInfo, options: UpgradeOptions = {}): Up
 			instructions:
 				'Create it with your schemas and adminAuthClient from @aphexcms/auth/client. See the upgrade guide.'
 		});
+	}
+
+	// The config reads its schemas and plugins from the client file, so they're listed once.
+	if (current('aphex.config.ts') !== undefined) {
+		const createdClient = creates.find((change) => change.path === 'src/lib/aphex.client.ts');
+		const clientSource =
+			current('src/lib/aphex.client.ts') ??
+			(createdClient && 'content' in createdClient ? createdClient.content : undefined);
+		apply('aphex.config.ts', (source) => useClientLists(source, clientSource));
 	}
 
 	if (sidebarLinks && sidebarLinks.skipped.length > 0) {

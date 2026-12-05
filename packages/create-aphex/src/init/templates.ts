@@ -67,11 +67,12 @@ export function aphexConfig(choices: InitChoices, title: string, kit: Kit): stri
 		...(choices.email === 'resend'
 			? ["import { resendAdapter } from '@aphexcms/resend-adapter';"]
 			: []),
-		"import { schemaTypes } from './src/lib/schemaTypes';"
+		"import { aphexClient } from './src/lib/aphex.client';"
 	];
 
 	const fields = [
-		'schemaTypes,',
+		'// Schemas and plugins are listed once, in src/lib/aphex.client.ts.',
+		'client: aphexClient,',
 		choices.database === 'sqlite'
 			? `database: sqliteAdapter({ url: ${v('DATABASE_URL')} }),`
 			: `database: postgresAdapter({ connectionString: ${v('DATABASE_URL')} }),`,
@@ -143,6 +144,9 @@ import { schemaTypes } from '${libImport(kit, 'schemaTypes/index', 'src/lib/aphe
 
 export const aphexClient: AphexClientConfig = {
 	schemas: schemaTypes,
+	// Plugins go here, and only here: aphex.config.ts reads this file. It also loads
+	// in the browser, so a plugin's keys and passwords go in its settings, not here.
+	plugins: [],
 	adminAuthClient
 };
 `;

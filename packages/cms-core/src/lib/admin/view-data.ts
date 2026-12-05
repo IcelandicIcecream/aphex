@@ -309,4 +309,6 @@ export type AdminPageData = AdminViewData & {
 	shell: AdminShellData | null;
 	/** Also read by plugin components through `page.data.rbac`. */
 	rbac?: { role: string | null; capabilities: string[]; organizationCapabilities: string[] };
+	/** In dev only: the plugins the server runs, so the admin can say when its own list differs. */
+	serverPlugins?: string[];
 };

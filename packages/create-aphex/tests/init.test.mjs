@@ -415,6 +415,11 @@ test('plan: a Kit 3 app gets src/env.ts, #lib imports and aphex.config.ts type-c
 	assert.match(config, /import \{ dev \} from '\$app\/env';/);
 	assert.match(config, /sqliteAdapter\(\{ url: DATABASE_URL \}\)/);
 	assert.doesNotMatch(config, /\$env\/|env\./);
+	// Schemas and plugins are listed once, in the client file the config reads.
+	assert.match(config, /import \{ aphexClient \} from '\.\/src\/lib\/aphex\.client';/);
+	assert.match(config, /client: aphexClient,/);
+	assert.doesNotMatch(config, /schemaTypes/);
+	assert.match(file('src/lib/aphex.client.ts').content, /plugins: \[\]/);
 	assert.match(
 		file('src/routes/admin/[...path]/+page.svelte').content,
 		/from '#lib\/aphex\.client\.js'/

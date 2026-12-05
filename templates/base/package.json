@@ -23,7 +23,7 @@
 		"db:migrate": "APHEX_DATABASE=postgres drizzle-kit migrate",
 		"db:studio": "drizzle-kit studio",
 		"worker": "tsx --env-file-if-exists=.env scripts/worker.ts",
-		"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts"
+		"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts"
 	},
 	"dependencies": {
 		"@aphexcms/ai-openai": "workspace:*",

@@ -876,6 +876,28 @@ export async function compileAndImportModule(
 							});
 						}
 
+						// `$lib` is SvelteKit's alias for `src/lib`, which `aphex.client.ts` (the
+						// usual plugin list) imports through. Resolved from the working directory,
+						// as `aphex generate:types` runs at the app's root. (Kit 3's `#lib` is a
+						// package.json import, which esbuild resolves itself.)
+						build.onResolve({ filter: /^\$lib(\/|$)/ }, (args) =>
+							build.resolve(`./${args.path.slice('$lib'.length).replace(/^\//, '')}`, {
+								kind: args.kind,
+								resolveDir: path.join(process.cwd(), 'src/lib')
+							})
+						);
+						// `$app/*` only exists under Vite either; what a client file reads from it
+						// (`dev`, `browser`) never affects types.
+						build.onResolve({ filter: /^\$app\// }, (args) => {
+							return { path: args.path, namespace: 'app-stub' };
+						});
+						build.onLoad({ filter: /.*/, namespace: 'app-stub' }, () => {
+							return {
+								contents:
+									'export const dev = false, browser = false, building = true, version = "";',
+								loader: 'js'
+							};
+						});
 						// SvelteKit's `$env/*` virtual modules (dynamic/static, public/private)
 						// only exist inside Vite — plain esbuild can't resolve them. A
 						// plugin/schema module may import one just to read a default config
@@ -924,6 +946,23 @@ export async function compileAndImportModule(
 	return mod;
 }
 
+/**
+ * The plugin list a module exports: `plugins` (a `src/lib/plugins.ts`), or the
+ * `plugins` of an exported client config (`aphexClient` in `aphex.client.ts`).
+ */
+function pluginListOf(mod: Record<string, unknown>): CMSPlugin[] | undefined {
+	for (const value of [mod.plugins, mod.default]) {
+		if (Array.isArray(value)) return value as CMSPlugin[];
+	}
+	for (const value of Object.values(mod)) {
+		const plugins = (value as { plugins?: unknown } | null)?.plugins;
+		if (value && typeof value === 'object' && Array.isArray(plugins)) {
+			return plugins as CMSPlugin[];
+		}
+	}
+	return undefined;
+}
+
 export async function generateTypesFromConfig(
 	schemaPath: string,
 	outputPath: string,
@@ -968,7 +1007,7 @@ export async function generateTypesFromConfig(
 				bundlePlugins: true,
 				cmsCoreDist
 			});
-			const plugins = (pluginsModule.plugins || pluginsModule.default) as CMSPlugin[] | undefined;
+			const plugins = pluginListOf(pluginsModule);
 			if (Array.isArray(plugins)) {
 				const resolver = createPartResolver(plugins);
 				const pluginSchemas = resolver.schemaTypes();

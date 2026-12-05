@@ -4,10 +4,9 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { createOpenAIAdapter } from '@aphexcms/ai-openai';
 import { createCMSConfig } from '@aphexcms/cms-core/server';
-import { schemaTypes } from './src/lib/schemaTypes/index.js';
-// Single plugin entrypoint. Declared once in a client-safe file (the admin imports
-// the same array for component parts); the server ingests its schema/route parts here.
-import { plugins } from './src/lib/plugins.js';
+// Schemas and plugins are listed once, in the client config: the admin needs them in
+// the browser, and the server reads them from there.
+import { aphexClient } from './src/lib/aphex.client';
 import { authProvider } from './src/lib/server/auth';
 import { db } from './src/lib/server/db';
 import { email } from './src/lib/server/email';
@@ -55,8 +54,7 @@ if (!dev && !isTruthy(env.APHEX_EMBEDDED_WORKER) && !env.APHEX_WORKER_SECRET) {
 }
 
 export default createCMSConfig({
-	schemaTypes,
-	plugins,
+	client: aphexClient,
 
 	// Provide the shared database and storage adapter instances directly.
 	// These are created once in their respective /lib/server/.. files.

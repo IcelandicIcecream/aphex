@@ -155,16 +155,43 @@ function newKey(taken: Set<string>): string {
 	return key;
 }
 
-/** Gives every object item without a `_key` one, and refuses a key already in the list. */
+const hasKey = (value: Record<string, unknown>) =>
+	typeof value._key === 'string' && value._key !== '';
+
+/**
+ * A written value with a key on every object in every list inside it, as the editor
+ * gives them: a rich-text block's spans, a column's parts. Only missing keys are added.
+ */
+function keyNested(value: unknown): unknown {
+	if (Array.isArray(value)) {
+		const taken = new Set(
+			value.flatMap((item) => (isRecord(item) && hasKey(item) ? [String(item._key)] : []))
+		);
+		return value.map((item) => {
+			const inner = keyNested(item);
+			return isRecord(inner) && !hasKey(inner) ? { _key: newKey(taken), ...inner } : inner;
+		});
+	}
+	if (isRecord(value)) {
+		return Object.fromEntries(
+			Object.entries(value).map(([field, inner]) => [field, keyNested(inner)])
+		);
+	}
+	return value;
+}
+
+/** Gives every object item without a `_key` one, and its lists theirs; refuses a key already in the list. */
 function keyed(items: unknown[], existing: unknown[]): unknown[] {
 	const taken = new Set(
 		existing.flatMap((item) => (isRecord(item) && typeof item._key === 'string' ? [item._key] : []))
 	);
-	return items.map((item) => {
+	return items.map((raw) => {
+		const item = keyNested(raw);
 		if (!isRecord(item)) return item;
-		if (typeof item._key === 'string' && item._key) {
-			if (taken.has(item._key)) throw new Error(`_key "${item._key}" is already in this list`);
-			taken.add(item._key);
+		if (hasKey(item)) {
+			const key = String(item._key);
+			if (taken.has(key)) throw new Error(`_key "${key}" is already in this list`);
+			taken.add(key);
 			return item;
 		}
 		return { _key: newKey(taken), ...item };
@@ -231,9 +258,9 @@ export function applyPatch(
 					if (operation.value === undefined)
 						throw new Error('set needs a value (use unset to clear a field)');
 					const slot = locate(doc, segments, true);
-					let value = operation.value;
-					// A new array of objects gets keys, as the editor would give it.
-					if (Array.isArray(value)) value = keyed(value, []);
+					let value: unknown = operation.value;
+					// A new array of objects gets keys, as the editor would give it, and so do the lists inside a value.
+					value = Array.isArray(value) ? keyed(value, []) : keyNested(value);
 					// A key renamed in place may not take a neighbour's.
 					const keyField = segments.at(-1);
 					if (

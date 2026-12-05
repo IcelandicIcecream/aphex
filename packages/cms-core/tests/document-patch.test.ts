@@ -99,6 +99,28 @@ describe('applyPatch', () => {
 		).toThrow(/item’s path/);
 	});
 
+	it('keys the lists inside new items too, as a rich-text block’s spans need', () => {
+		const block = {
+			_type: 'block',
+			style: 'normal',
+			markDefs: [],
+			children: [
+				{ _type: 'span', text: 'One', marks: ['strong'] },
+				{ _type: 'span', _key: 's2', text: 'Two' }
+			]
+		};
+		const { data } = applyPatch({ body: [] }, [
+			{ op: 'insert', path: 'body', position: 'end', items: [block] },
+			{ op: 'set', path: 'intro', value: { _type: 'section', parts: [{ _type: 'text' }] } }
+		]);
+		const children = (data.body as { children: { _key?: string; marks?: unknown }[] }[])[0]
+			.children;
+		expect(children[0]._key).toMatch(/^[a-z0-9]+$/);
+		expect(children[0].marks).toEqual(['strong']);
+		expect(children[1]._key).toBe('s2');
+		expect((data.intro as { parts: { _key?: string }[] }).parts[0]._key).toMatch(/^[a-z0-9]+$/);
+	});
+
 	it('moves an item before or after another', () => {
 		const { data } = applyPatch(page(), [
 			{ op: 'move', path: 'blocks[_key=="c1"]', position: 'before', target: 'blocks[_key=="h1"]' }

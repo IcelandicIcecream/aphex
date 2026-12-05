@@ -116,7 +116,7 @@ export async function chosenOrganization(
 	return membership ? organizationId : null;
 }
 
-export function createOAuthPlugin(deps: OAuthPluginDeps) {
+export function createOAuthPlugin(deps: OAuthPluginDeps): ReturnType<typeof oauthProvider> {
 	const currentQuery = async () => (await getOAuthProviderState())?.query ?? '';
 
 	return oauthProvider({
@@ -131,7 +131,13 @@ export function createOAuthPlugin(deps: OAuthPluginDeps) {
 			refreshToken: OAUTH_REFRESH_TOKEN_PREFIX
 		},
 		scopes: OAUTH_SCOPE_LIST,
-		validAudiences: [...deps.resources],
+		// The MCP server's addresses: the only `resource` a token may be issued for.
+		// better-auth 1.7 keeps them as rows; this config is their only source.
+		resources: deps.resources.map((identifier) => ({ identifier, name: 'Aphex MCP' })),
+		resourceSeedMode: 'overwrite',
+		// Every client may reach them, as in 1.6: the MCP server is the only resource,
+		// and apps connected before 1.7 have no per-client link to it.
+		enforcePerClientResources: false,
 		allowDynamicClientRegistration: true,
 		// Claude and ChatGPT register themselves without an account here, as public
 		// clients (PKCE, no secret).

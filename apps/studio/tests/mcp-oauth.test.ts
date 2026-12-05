@@ -75,7 +75,7 @@ async function register(redirectUris = [REDIRECT]) {
 	});
 }
 
-function authorizeUrl(clientId: string, challenge: string, state = 'state-1') {
+function authorizeUrl(clientId: string, challenge: string, state = 'state-1', resource = RESOURCE) {
 	const query = new URLSearchParams({
 		response_type: 'code',
 		client_id: clientId,
@@ -84,7 +84,7 @@ function authorizeUrl(clientId: string, challenge: string, state = 'state-1') {
 		state,
 		code_challenge: challenge,
 		code_challenge_method: 'S256',
-		resource: RESOURCE
+		resource
 	});
 	return `/api/auth/oauth2/authorize?${query}`;
 }
@@ -98,10 +98,12 @@ function pageQuery(location: string | null, page: string): string {
 }
 
 /** Authorize, pick the site, allow: the code the app gets back. */
-async function connect(organizationId = TEST_ORG_ID) {
+async function connect(organizationId = TEST_ORG_ID, resource = RESOURCE) {
 	const { body: client } = await register().then(async (r) => ({ body: await r.json() }));
 	const { verifier, challenge } = pkce();
-	const started = await http(authorizeUrl(client.client_id, challenge), { headers: { cookie } });
+	const started = await http(authorizeUrl(client.client_id, challenge, 'state-1', resource), {
+		headers: { cookie }
+	});
 	const siteQuery = pageQuery(started.headers.get('location'), '/admin/oauth/site');
 
 	const { url: consentUrl } = await oauth.chooseOrganization(signedIn(), siteQuery, organizationId);
@@ -257,7 +259,8 @@ describe('discovery', () => {
 describe('registration', () => {
 	it('lets a public client register itself', async () => {
 		const response = await register();
-		expect(response.status).toBe(200);
+		// 201 Created, as RFC 7591 says (better-auth 1.6 answered 200).
+		expect(response.status).toBe(201);
 		const client = await response.json();
 		expect(client.client_id).toBeTruthy();
 		expect(client.client_secret).toBeUndefined();
@@ -324,7 +327,9 @@ describe('the token', () => {
 	});
 
 	it('is issued for /mcp too, for clients set up with it', async () => {
-		const { clientId, code, verifier } = await connect();
+		// Set up with /mcp, a client asks for it when authorizing and again for the token:
+		// better-auth 1.7 holds the token to what was authorized (RFC 8707).
+		const { clientId, code, verifier } = await connect(TEST_ORG_ID, FIRST_RESOURCE);
 		const issued = await exchange(clientId, code, verifier, FIRST_RESOURCE);
 		expect(issued.status).toBe(200);
 		const { access_token } = await issued.json();

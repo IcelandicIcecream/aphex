@@ -92,14 +92,16 @@
 				return;
 			}
 
-			backupCodes = result.data.backupCodes;
+			const enrolment = result.data;
+			backupCodes = enrolment.backupCodes ?? [];
 			password = '';
 
 			// With TOTP switched off there is no authenticator to scan into and
 			// nothing to prove, so the server enables on the spot
 			// (`skipVerificationOnEnable`) and the QR step would be a dead end.
-			// Codes arrive by email from here on; the backup codes still matter.
-			if (!totpAvailable) {
+			// Codes arrive by email from here on: nothing to scan.
+			const { totpURI } = enrolment;
+			if (!totpAvailable || !totpURI) {
 				await refreshSession();
 				step = 'idle';
 				toast.success('Two-factor authentication is on — codes will be emailed to you');
@@ -110,9 +112,9 @@
 			// (~23KB) instead of the admin's shared one — this is the only place in
 			// the app that ever draws a QR code, and only after a click.
 			const QRCode = (await import('qrcode')).default;
-			qrDataUrl = await QRCode.toDataURL(result.data.totpURI, { margin: 1, width: 240 });
+			qrDataUrl = await QRCode.toDataURL(totpURI, { margin: 1, width: 240 });
 			// Shown as text for authenticator apps that can't use a camera.
-			totpSecret = new URL(result.data.totpURI).searchParams.get('secret') ?? '';
+			totpSecret = new URL(totpURI).searchParams.get('secret') ?? '';
 
 			step = 'verify';
 		} catch (error) {

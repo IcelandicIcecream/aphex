@@ -48,7 +48,18 @@ export const adminAuthClient: AdminAuthClient = {
 	revokeOtherSessions: () => authClient.revokeOtherSessions(),
 	deleteUser: (input) => authClient.deleteUser(input),
 	twoFactor: {
-		enable: (input) => authClient.twoFactor.enable(input),
+		// better-auth 1.7 answers `{ method: 'otp' }` when codes go by email, and
+		// `{ method: 'totp', totpURI, backupCodes }` for an authenticator app.
+		enable: async (input) => {
+			const result = await authClient.twoFactor.enable(input);
+			if (result.error || !result.data) return { data: null, error: result.error };
+			const data = result.data;
+			return {
+				data:
+					data.method === 'totp' ? { totpURI: data.totpURI, backupCodes: data.backupCodes } : {},
+				error: null
+			};
+		},
 		verifyTotp: (input) => authClient.twoFactor.verifyTotp(input),
 		disable: (input) => authClient.twoFactor.disable(input),
 		generateBackupCodes: (input) => authClient.twoFactor.generateBackupCodes(input),

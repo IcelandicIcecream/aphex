@@ -100,9 +100,15 @@ export interface AdminAuthClient {
 	deleteUser(input: { password: string }): Promise<AdminAuthResult>;
 
 	twoFactor: {
+		/**
+		 * Starts two-factor. With an authenticator app it hands back what to scan
+		 * (`totpURI`) and the backup codes. With email codes only, two-factor is on
+		 * already and there's nothing to scan: no `totpURI`. In Aphex's terms, so an
+		 * adapter translates its library's answer (better-auth 1.7 adds a `method`).
+		 */
 		enable(input: {
 			password: string;
-		}): Promise<AdminAuthResult<{ backupCodes: string[]; totpURI: string }>>;
+		}): Promise<AdminAuthResult<{ totpURI?: string; backupCodes?: string[] }>>;
 		verifyTotp(input: { code: string; trustDevice?: boolean }): Promise<AdminAuthResult>;
 		/**
 		 * The sign-in challenge's other two ways through. Each is hidden from the

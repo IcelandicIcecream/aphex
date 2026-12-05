@@ -1,4 +1,4 @@
-import { betterAuth } from 'better-auth';
+import { betterAuth, type Auth, type BetterAuthOptions } from 'better-auth';
 import { apiKey } from '@better-auth/api-key';
 import { twoFactor as twoFactorPlugin } from 'better-auth/plugins';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -31,34 +31,62 @@ function buildCacheStorage(cache: CacheAdapter) {
 		customStorage: {
 			get: async (key: string) => cache.get(key),
 			set: async (key: string, value: string, ttl?: number) => cache.set(key, value, ttl),
-			delete: async (key: string) => cache.delete(key)
+			delete: async (key: string) => cache.delete(key),
+			// better-auth 1.7's storage also takes these two. Atomic only as far as the
+			// cache is: a cache without `increment` counts with a read and a write.
+			getAndDelete: async (key: string) => {
+				const value = await cache.get(key);
+				await cache.delete(key);
+				return value;
+			},
+			increment: async (key: string, ttl: number) => {
+				if (cache.increment) return cache.increment(key, ttl);
+				const count = ((await cache.get<number>(key)) ?? 0) + 1;
+				await cache.set(key, count, ttl);
+				return count;
+			}
 		}
 	};
+}
+
+/** The `user` an endpoint returned, when it returned one (sign-up's `{ token, user }`). */
+function returnedUser(
+	returned: unknown
+): { id: string; email: string; emailVerified?: boolean } | undefined {
+	if (!returned || typeof returned !== 'object' || !('user' in returned)) return undefined;
+	const user = (returned as { user: unknown }).user;
+	if (!user || typeof user !== 'object') return undefined;
+	const { id, email, emailVerified } = user as Record<string, unknown>;
+	return typeof id === 'string' && typeof email === 'string'
+		? { id, email, emailVerified: emailVerified === true }
+		: undefined;
 }
 
 /**
  * Sign-in, sign-up and reset limits in the app's cache, so that behind several
  * instances they count together (better-auth keeps them in each process's memory
- * otherwise). Only the limits: sessions stay in the database. With a cache that can
- * count (`increment`), each request is counted in one atomic step.
+ * otherwise). Only the limits: sessions stay in the database. better-auth 1.7 asks
+ * for one `consume` step: atomic with a cache that can count (`increment`), and a
+ * read then a write with one that can't, which can let a burst of simultaneous
+ * requests slightly over the limit.
  */
 function rateLimitStorage(cache: CacheAdapter) {
 	const key = (k: string) => `auth-ratelimit:${k}`;
-	type Entry = { key: string; count: number; lastRequest: number };
 	return {
-		get: async (k: string) => cache.get<Entry>(key(k)),
-		set: async (k: string, value: Entry) => cache.set(key(k), value, 60 * 60),
-		...(cache.increment
-			? {
-					consume: async (k: string, rule: { window: number; max: number }) => {
-						const window = Math.floor(Date.now() / 1000 / rule.window);
-						const count = await cache.increment!(`${key(k)}:${window}`, rule.window + 1);
-						if (count <= rule.max) return { allowed: true, retryAfter: null };
-						const retryAfter = (window + 1) * rule.window - Math.floor(Date.now() / 1000);
-						return { allowed: false, retryAfter: Math.max(1, retryAfter) };
-					}
-				}
-			: {})
+		consume: async (k: string, rule: { window: number; max: number }) => {
+			const window = Math.floor(Date.now() / 1000 / rule.window);
+			const slot = `${key(k)}:${window}`;
+			let count: number;
+			if (cache.increment) {
+				count = await cache.increment(slot, rule.window + 1);
+			} else {
+				count = ((await cache.get<number>(slot)) ?? 0) + 1;
+				await cache.set(slot, count, rule.window + 1);
+			}
+			if (count <= rule.max) return { allowed: true, retryAfter: null };
+			const retryAfter = (window + 1) * rule.window - Math.floor(Date.now() / 1000);
+			return { allowed: false, retryAfter: Math.max(1, retryAfter) };
+		}
 	};
 }
 
@@ -97,7 +125,23 @@ function detectIpAddressHeaders(): string[] {
 	return behindKnownProxy ? ['x-forwarded-for'] : [];
 }
 
-export function createAuthInstance(config: AphexAuthConfig) {
+/**
+ * The plugins every instance registers, in order: the tuple better-auth types
+ * `auth.api` from. Named, because better-auth 1.7's inferred instance type is too
+ * large for TypeScript to write into a declaration file.
+ */
+type AphexAuthPlugins = [
+	ReturnType<typeof apiKey>,
+	ReturnType<typeof twoFactorPlugin>,
+	ReturnType<typeof createOAuthPlugin>,
+	SecurityEmails['plugin']
+];
+
+type AphexAuthOptions = BetterAuthOptions & { plugins: AphexAuthPlugins };
+
+export type AphexAuthInstance = Auth<AphexAuthOptions>;
+
+export function createAuthInstance(config: AphexAuthConfig): AphexAuthInstance {
 	const {
 		database: db,
 		drizzleDb,
@@ -197,7 +241,13 @@ export function createAuthInstance(config: AphexAuthConfig) {
 
 	// Keeps the CMS's own user tables in step with better-auth's.
 	const userSyncHooks = createAuthMiddleware(async (ctx) => {
-		if (ctx.path === '/sign-up/email' && ctx.context.user) {
+		// The account sign-up made: what the endpoint returned (`{ token, user }`), or the
+		// session it started. better-auth 1.7 no longer sets `ctx.context.user`.
+		const signedUp =
+			ctx.path === '/sign-up/email'
+				? (ctx.context.newSession?.user ?? returnedUser(ctx.context.returned))
+				: undefined;
+		if (signedUp) {
 			try {
 				// Routed through the shared helper rather than writing the row here.
 				// This used to insert a hard-coded `role: 'editor'`, which quietly
@@ -216,9 +266,9 @@ export function createAuthInstance(config: AphexAuthConfig) {
 				await createUserProfileWithBootstrap({
 					db,
 					user: {
-						id: ctx.context.user.id,
-						email: ctx.context.user.email,
-						emailVerified: ctx.context.user.emailVerified === true
+						id: signedUp.id,
+						email: signedUp.email,
+						emailVerified: signedUp.emailVerified === true
 					},
 					request: ctx.request,
 					bootstrap: bootstrapPolicy
@@ -489,10 +539,13 @@ export function createAuthInstance(config: AphexAuthConfig) {
 		)
 	});
 
-	const options = {
-		...base,
-		plugins: [apiKeyPlugin, twoFactorPlugin(twoFactorOptions ?? {}), oauthPlugin, security.plugin]
-	};
+	const plugins: AphexAuthPlugins = [
+		apiKeyPlugin,
+		twoFactorPlugin(twoFactorOptions ?? {}),
+		oauthPlugin,
+		security.plugin
+	];
+	const options: AphexAuthOptions = { ...base, plugins };
 
 	const instance = betterAuth(extend ? (extend(options) as typeof options) : options);
 	built.instance = instance;
@@ -504,5 +557,3 @@ export function createAuthInstance(config: AphexAuthConfig) {
 export function securityEmailsOf(instance: AphexAuthInstance): SecurityEmails | undefined {
 	return securityByInstance.get(instance);
 }
-
-export type AphexAuthInstance = ReturnType<typeof createAuthInstance>;

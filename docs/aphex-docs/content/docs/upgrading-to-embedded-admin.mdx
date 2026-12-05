@@ -61,7 +61,7 @@ It also deletes helpers that only those routes used, such as `src/lib/auth-clien
   - Points `loginUrl` at `/admin/login`, if the sign-in pages were deleted.
   - Replaces `schemaTypes` and `plugins` with `client: aphexClient`, so they're listed once, in `aphex.client.ts`. It does this only when both files import the same lists (from `./src/lib/…`, `$lib/…` or `#lib/…`, which count as the same file). When the lists may differ, or a plugin in the config gets a value from `env`, it leaves the file alone and says what to change: moving an `env` value into `aphex.client.ts` would ship it to the browser, so that goes in `pluginSettings` first.
 - **`createAphexAuth()`:** adds `authPagesPath: '/admin'`, so password reset emails link to core's page.
-- **`package.json`:** installs your own `better-auth`, `@better-auth/api-key`, `@better-auth/core` and `@better-auth/drizzle-adapter` at `~1.6.25`, the line `@aphexcms/auth` uses. Old templates said `^1.6.25`, which now resolves to 1.7, and `@aphexcms/auth` can't import 1.7.
+- **`package.json`:** installs your own `better-auth`, `@better-auth/api-key`, `@better-auth/core` and `@better-auth/drizzle-adapter` at `~1.7.29`, the line `@aphexcms/auth` uses, so your app and Aphex share one copy.
 - **`src/hooks.server.ts`:** removes the template's own Better Auth hook (`svelteKitHandler`). Core's hook answers `/api/auth` now. If the hook has a shape the upgrade can't place, it tells you to remove it.
 - **`locals.auth`:** renames it to `locals.aphexAuth`, together with its declaration in `app.d.ts`. This only happens when `app.d.ts` shows that `auth` is Aphex's. Apps from before v0.3.0 used the old name.
 - **`vite.config.ts` and `app.d.ts`:** adds `aphex()` and Aphex's `locals` if either is missing.
@@ -91,6 +91,7 @@ It never deletes a file it doesn't recognise, so a helper you wrote yourself, su
 2. Open `/admin`: there's one sidebar, and its header is your active organization.
 3. Sign out, then sign in again.
 4. Open a document whose preview shows a referenced document or a singleton, and check the preview shows it. See [Site pages read one organization](#site-pages-read-one-organization).
+5. On Postgres, run `pnpm db:generate` and apply the migration it writes. Better Auth 1.7's OAuth provider adds three auth tables and some columns. Nothing is removed. SQLite adds them on start.
 
 ## What changed
 

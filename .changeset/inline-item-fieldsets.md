@@ -5,4 +5,4 @@
 
 Inline array item types (`of: [{ type: 'object', fields, fieldsets }]`) take `fieldsets` too, checked at boot like the rest.
 
-`@aphexcms/auth` depends on `@better-auth/core` `~1.6.25` itself, so its better-auth plugins all resolve to 1.6. Without it a fresh install could give them 1.7's core, and signing in failed with "does not provide an export named 'getIp'".
+`@aphexcms/auth` depends on `@better-auth/core` itself, on the same line as `better-auth`, so its better-auth plugins all resolve to one core. Without it a fresh install could mix two, and signing in failed with "does not provide an export named 'getIp'".

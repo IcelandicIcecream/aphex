@@ -132,11 +132,13 @@ export const oauthClient = sqliteTable(
 		id: text('id').primaryKey(),
 		clientId: text('client_id').notNull().unique(),
 		clientSecret: text('client_secret'),
+		clientDiscoveryId: text('client_discovery_id'),
 		disabled: boolean('disabled').default(false),
 		skipConsent: boolean('skip_consent'),
 		enableEndSession: boolean('enable_end_session'),
 		subjectType: text('subject_type'),
 		scopes: text('scopes'),
+		clientCredentialsScopes: text('client_credentials_scopes'),
 		userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
 		createdAt: timestamp('created_at'),
 		updatedAt: timestamp('updated_at'),
@@ -151,12 +153,19 @@ export const oauthClient = sqliteTable(
 		softwareStatement: text('software_statement'),
 		redirectUris: text('redirect_uris').notNull(),
 		postLogoutRedirectUris: text('post_logout_redirect_uris'),
+		backchannelLogoutUri: text('backchannel_logout_uri'),
+		backchannelLogoutSessionRequired: boolean('backchannel_logout_session_required'),
 		tokenEndpointAuthMethod: text('token_endpoint_auth_method'),
+		applicationType: text('application_type'),
+		jwks: text('jwks'),
+		jwksUri: text('jwks_uri'),
 		grantTypes: text('grant_types'),
 		responseTypes: text('response_types'),
+		// 1.6's; 1.7 no longer reads them. Kept so upgrading drops no data.
 		public: boolean('public'),
 		type: text('type'),
 		requirePKCE: boolean('require_pkce'),
+		dpopBoundAccessTokens: boolean('dpop_bound_access_tokens').default(false),
 		referenceId: text('reference_id'),
 		metadata: text('metadata')
 	},
@@ -176,16 +185,24 @@ export const oauthRefreshToken = sqliteTable(
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
 		referenceId: text('reference_id'),
+		authorizationCodeId: text('authorization_code_id'),
+		resources: text('resources'),
+		requestedUserInfoClaims: text('requested_user_info_claims'),
 		expiresAt: timestamp('expires_at').notNull(),
 		createdAt: timestamp('created_at').notNull(),
 		revoked: timestamp('revoked'),
+		rotatedAt: timestamp('rotated_at'),
+		rotationReplayResponse: text('rotation_replay_response'),
+		rotationReplayExpiresAt: timestamp('rotation_replay_expires_at'),
 		authTime: timestamp('auth_time'),
+		confirmation: text('confirmation'),
 		scopes: text('scopes').notNull()
 	},
 	(table) => [
 		index('oauth_refresh_token_client_id_idx').on(table.clientId),
 		index('oauth_refresh_token_session_id_idx').on(table.sessionId),
-		index('oauth_refresh_token_user_id_idx').on(table.userId)
+		index('oauth_refresh_token_user_id_idx').on(table.userId),
+		index('oauth_refresh_token_authorization_code_id_idx').on(table.authorizationCodeId)
 	]
 );
 
@@ -200,16 +217,22 @@ export const oauthAccessToken = sqliteTable(
 		sessionId: text('session_id').references(() => session.id, { onDelete: 'set null' }),
 		userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
 		referenceId: text('reference_id'),
+		authorizationCodeId: text('authorization_code_id'),
+		resources: text('resources'),
+		requestedUserInfoClaims: text('requested_user_info_claims'),
 		refreshId: text('refresh_id').references(() => oauthRefreshToken.id, { onDelete: 'cascade' }),
 		expiresAt: timestamp('expires_at').notNull(),
 		createdAt: timestamp('created_at').notNull(),
+		revoked: timestamp('revoked'),
+		confirmation: text('confirmation'),
 		scopes: text('scopes').notNull()
 	},
 	(table) => [
 		index('oauth_access_token_client_id_idx').on(table.clientId),
 		index('oauth_access_token_session_id_idx').on(table.sessionId),
 		index('oauth_access_token_user_id_idx').on(table.userId),
-		index('oauth_access_token_refresh_id_idx').on(table.refreshId)
+		index('oauth_access_token_refresh_id_idx').on(table.refreshId),
+		index('oauth_access_token_authorization_code_id_idx').on(table.authorizationCodeId)
 	]
 );
 
@@ -222,6 +245,8 @@ export const oauthConsent = sqliteTable(
 			.references(() => oauthClient.clientId, { onDelete: 'cascade' }),
 		userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
 		referenceId: text('reference_id'),
+		resources: text('resources'),
+		requestedUserInfoClaims: text('requested_user_info_claims'),
 		scopes: text('scopes').notNull(),
 		createdAt: timestamp('created_at').notNull(),
 		updatedAt: timestamp('updated_at').notNull()
@@ -231,3 +256,49 @@ export const oauthConsent = sqliteTable(
 		index('oauth_consent_user_id_idx').on(table.userId)
 	]
 );
+
+/*
+ * Added by `@better-auth/oauth-provider` 1.7: protected resources (the MCP server is
+ * one), which clients may reach each, and signed client assertions already used.
+ */
+export const oauthResource = sqliteTable('oauth_resource', {
+	id: text('id').primaryKey(),
+	identifier: text('identifier').notNull().unique(),
+	name: text('name').notNull(),
+	accessTokenTtl: integer('access_token_ttl'),
+	refreshTokenTtl: integer('refresh_token_ttl'),
+	signingAlgorithm: text('signing_algorithm'),
+	signingKeyId: text('signing_key_id'),
+	allowedScopes: text('allowed_scopes'),
+	customClaims: text('custom_claims'),
+	dpopBoundAccessTokensRequired: boolean('dpop_bound_access_tokens_required').default(false),
+	disabled: boolean('disabled').default(false),
+	createdAt: timestamp('created_at'),
+	updatedAt: timestamp('updated_at'),
+	policyVersion: integer('policy_version').default(1),
+	metadata: text('metadata')
+});
+
+export const oauthClientResource = sqliteTable(
+	'oauth_client_resource',
+	{
+		id: text('id').primaryKey(),
+		clientId: text('client_id')
+			.notNull()
+			.references(() => oauthClient.clientId, { onDelete: 'cascade' }),
+		resourceId: text('resource_id')
+			.notNull()
+			.references(() => oauthResource.identifier, { onDelete: 'cascade' }),
+		metadata: text('metadata'),
+		createdAt: timestamp('created_at')
+	},
+	(table) => [
+		index('oauth_client_resource_client_id_idx').on(table.clientId),
+		index('oauth_client_resource_resource_id_idx').on(table.resourceId)
+	]
+);
+
+export const oauthClientAssertion = sqliteTable('oauth_client_assertion', {
+	id: text('id').primaryKey(),
+	expiresAt: timestamp('expires_at').notNull()
+});

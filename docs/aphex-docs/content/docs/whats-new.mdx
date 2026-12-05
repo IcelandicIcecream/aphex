@@ -88,7 +88,7 @@ In Aphex 1 you could add a page under `src/routes/(protected)/admin` and it got 
 
 ### The session is `locals.aphexAuth`
 
-`locals.auth` is now `locals.aphexAuth`, and auth comes from `aphexAuth()` or `createAphexAuth()` in `@aphexcms/auth`. Code that reads the session changes name. The upgrade renames it where it can tell the name is Aphex's. Better Auth stays on the 1.6 line (`~1.6.25`) until its OAuth provider catches up, so don't bump `better-auth` yourself.
+`locals.auth` is now `locals.aphexAuth`, and auth comes from `aphexAuth()` or `createAphexAuth()` in `@aphexcms/auth`. Code that reads the session changes name. The upgrade renames it where it can tell the name is Aphex's. Better Auth is on the 1.7 line (`~1.7.29`). If you install `better-auth` yourself, keep it in that range. On Postgres, generate a migration after upgrading (`pnpm db:generate`), because 1.7's OAuth provider adds auth tables.
 
 ### The upgrade is one way
 

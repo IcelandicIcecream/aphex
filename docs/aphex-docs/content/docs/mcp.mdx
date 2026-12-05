@@ -60,7 +60,7 @@ auth: aphexAuth({
 });
 ```
 
-It adds four auth tables (`oauth_client`, `oauth_access_token`, `oauth_refresh_token`, `oauth_consent`), so generate a migration after upgrading (`pnpm db:generate`); SQLite creates them on start.
+It uses seven auth tables (`oauth_client`, `oauth_access_token`, `oauth_refresh_token`, `oauth_consent`, `oauth_resource`, `oauth_client_resource`, `oauth_client_assertion`). On Postgres, generate a migration after upgrading (`pnpm db:generate`). SQLite creates them on start.
 
 Then, in Claude, open **Plugins**, choose **Custom connector** from the **Add** menu, name it and give it the address `https://your-app.com/admin/mcp`, leaving the rest as it is. In ChatGPT, open **Plugins**, choose **Add**, then **Add custom MCP server**, and give it the same address. The app does the rest:
 

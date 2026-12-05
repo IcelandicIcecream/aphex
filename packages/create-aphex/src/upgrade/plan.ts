@@ -860,7 +860,7 @@ export function isRegistrySpec(spec: string | undefined): boolean {
 }
 
 /** The Better Auth line `@aphexcms/auth` depends on. Keep it equal to packages/auth/package.json. */
-export const BETTER_AUTH_RANGE = '~1.6.25';
+export const BETTER_AUTH_RANGE = '~1.7.29';
 const BETTER_AUTH_PACKAGES = [
 	'better-auth',
 	'@better-auth/api-key',

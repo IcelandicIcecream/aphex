@@ -8,6 +8,7 @@ import type {
 	ImageValue,
 	FileValue
 } from '@aphexcms/cms-core/server';
+import type { ObjectTypeField } from '@aphexcms/cms-core';
 
 /**
  * A reference to another document, stored as `{ _type: 'reference', _ref }`
@@ -48,7 +49,7 @@ export interface PortableTextBlock {
 export interface CalloutBlock {
 	_type: 'callout';
 	_key: string;
-	tone?: string;
+	tone?: 'info' | 'warning' | 'error';
 	text?: string;
 }
 
@@ -76,7 +77,7 @@ export interface ToggleBlock {
 export interface DividerBlock {
 	_type: 'divider';
 	_key: string;
-	style?: string;
+	style?: 'line' | 'dots';
 }
 
 export interface ButtonBlock {
@@ -84,8 +85,8 @@ export interface ButtonBlock {
 	_key: string;
 	label: string;
 	url: string;
-	style?: string;
-	align?: string;
+	style?: 'primary' | 'secondary';
+	align?: 'left' | 'center' | 'right';
 }
 
 export interface GalleryBlock {
@@ -116,7 +117,7 @@ export interface LinkAnnotation {
 export interface ContactFormBlock {
 	_type: 'contactForm';
 	_key: string;
-	formId?: string;
+	formId?: 'contact';
 	heading?: string;
 	blurb?: string;
 }
@@ -235,6 +236,8 @@ export interface BlogPost {
 		updatedBy?: string;
 		publishedAt?: Date | null;
 		publishedHash?: string | null;
+		/** Draft reads of a published document: the draft differs from what's live. */
+		hasUnpublishedChanges?: boolean;
 	};
 }
 
@@ -271,7 +274,7 @@ export interface Page {
 	/**
 	 * Alignment of the title and excerpt.
 	 */
-	headerAlign?: string;
+	headerAlign?: 'left' | 'center' | 'right';
 	/**
 	 * Optional. Control how this appears in Google and on social media. Leave blank to use sensible defaults from the fields above.
 	 */
@@ -293,6 +296,8 @@ export interface Page {
 		updatedBy?: string;
 		publishedAt?: Date | null;
 		publishedHash?: string | null;
+		/** Draft reads of a published document: the draft differs from what's live. */
+		hasUnpublishedChanges?: boolean;
 	};
 }
 
@@ -347,6 +352,8 @@ export interface Author {
 		updatedBy?: string;
 		publishedAt?: Date | null;
 		publishedHash?: string | null;
+		/** Draft reads of a published document: the draft differs from what's live. */
+		hasUnpublishedChanges?: boolean;
 	};
 }
 
@@ -380,6 +387,8 @@ export interface Tag {
 		updatedBy?: string;
 		publishedAt?: Date | null;
 		publishedHash?: string | null;
+		/** Draft reads of a published document: the draft differs from what's live. */
+		hasUnpublishedChanges?: boolean;
 	};
 }
 
@@ -425,7 +434,7 @@ export interface SiteSettings {
 	/**
 	 * How the headline and image are arranged on the home page.
 	 */
-	heroLayout?: string;
+	heroLayout?: 'split' | 'banner' | 'overlay';
 	/**
 	 * Links shown in the top navigation, in order
 	 */
@@ -448,7 +457,7 @@ export interface SiteSettings {
 	/**
 	 * Changes the public-site structure without changing your content.
 	 */
-	template: string;
+	template: 'editorial-journal' | 'minimal-index' | 'brutalist-ledger';
 	/**
 	 * Used for links, buttons, highlights, and focus states. Leave empty to use the template default.
 	 */
@@ -485,6 +494,8 @@ export interface SiteSettings {
 		updatedBy?: string;
 		publishedAt?: Date | null;
 		publishedHash?: string | null;
+		/** Draft reads of a published document: the draft differs from what's live. */
+		hasUnpublishedChanges?: boolean;
 	};
 }
 
@@ -553,6 +564,8 @@ export interface BlogPostResolved {
 		updatedBy?: string;
 		publishedAt?: Date | null;
 		publishedHash?: string | null;
+		/** Draft reads of a published document: the draft differs from what's live. */
+		hasUnpublishedChanges?: boolean;
 	};
 }
 
@@ -567,5 +580,11 @@ declare module '@aphexcms/cms-core/server' {
 		author: CollectionAPI<Author>;
 		tag: CollectionAPI<Tag>;
 		siteSettings: SingletonCollection<SiteSettings>;
+	}
+}
+
+declare module '@aphexcms/cms-core' {
+	interface FieldTypeMap {
+		videoBlock: ObjectTypeField<'videoBlock'>;
 	}
 }

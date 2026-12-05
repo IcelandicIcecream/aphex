@@ -36,6 +36,12 @@ the copy centred on it), `mediumImpact` (copy then image), `lowImpact` (copy onl
 - `/search` — full-text search over posts and pages, backed by a real index
   (Postgres `tsvector`, SQLite FTS5), not a `LIKE` scan
 - `/sitemap.xml` — built from the CMS at request time
+- `/posts/rss.xml` — the newest twenty posts as RSS, linked from every page's `<head>`
+- `/llms.txt` — the site's pages and newest posts in Markdown, for AI assistants
+  ([llmstxt.org](https://llmstxt.org))
+- **Redirects** — when a published page or post changes its slug, the old address
+  301s to the new one; editors add their own under Redirects in the admin
+  (`@aphexcms/plugin-redirects`, followed on a 404 by `src/lib/server/redirects.ts`)
 
 **Example content**, created on first run: a small publication with real articles
 and photographs, so every block, the archive, the navigation and the related-posts
@@ -53,8 +59,17 @@ blocks, writing copy, writing posts. Everything it writes is a draft until you
 publish it. Change those files when you change the schema; they're how an AI learns
 what a good page looks like here.
 
+**Which template?** This is the developer's page builder, the equivalent of Payload's
+website template: the code is yours to change. For the bare skeleton, take
+[`base`](https://github.com/IcelandicIcecream/aphex-base) (`pnpm create aphex my-app`).
+
 ### A few things worth knowing
 
+- **Pages are one level.** `/[slug]` serves one path segment, so a slug like
+  `services/plumbing` saves but 404s. Nested pages are planned in core.
+- **Renamed pages keep their old address.** The redirects plugin records each published
+  page or post's old path and 301s it to the new one; editors add their own under
+  Redirects. `src/lib/server/redirects.ts` follows them, only on a 404.
 - **Links don't hold pages back.** Links to pages and posts are weak references, so
   two pages that link to each other can both go live, in either order. A link to a
   page that isn't live yet shows as plain text until it is.

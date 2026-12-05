@@ -11,7 +11,7 @@
 //
 // The blocks a page can contain live in ./objects/blocks.ts, and the reusable
 // link shape in ./fields/link.ts. SEO fields are injected on page/post/category
-// by `seoPlugin({ collections: [...] })` in src/lib/plugins.ts rather than being
+// by `seoPlugin({ collections: [...] })` in src/lib/aphex.client.ts rather than being
 // declared on each type.
 //
 // The CMS can describe its own field vocabulary — call `describe_cms` on the MCP

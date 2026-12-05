@@ -1,5 +1,5 @@
 import type { LayoutServerLoad } from './$types';
-import { systemContext } from '@aphexcms/cms-core/local-api/auth-helpers';
+import { siteContext } from '@aphexcms/cms-core/server';
 import type { SiteSettings } from '$lib/generated-types';
 
 /**
@@ -18,10 +18,12 @@ export const load: LayoutServerLoad = async ({ locals, request }) => {
 	// A singleton is read with `.get()` — there's only ever one, so there's no id.
 	// Tolerate its absence: on a fresh install nobody has filled it in yet, and the
 	// site should still render rather than 500 on an empty settings row.
-	const [org] = await aphexCMS.databaseAdapter.findAllOrganizations();
-	if (!org) return { signedIn, settings: null as SiteSettings | null };
-
-	const context = { ...systemContext(org.id), perspective: 'published' as const };
+	// `siteContext` picks the organization the site shows (the oldest, the one it was
+	// set up with) and reads drafts during a preview. Before anyone has signed up
+	// there is none, and the site renders without settings.
+	const site = await siteContext(locals).catch(() => null);
+	if (!site) return { signedIn, settings: null as SiteSettings | null };
+	const { organization: org, context } = site;
 
 	try {
 		const settings = (await aphexCMS.localAPI.collections.siteSettings.get(context, {

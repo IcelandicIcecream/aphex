@@ -10,11 +10,17 @@ What's in the box:
   a live-preview URL.
 - **`siteSettings`** — a singleton for the site name, description, logo and favicon.
 - **A public site** at `/` and `/[slug]`, reading content through the Local API with
-  no HTTP round-trip.
+  no HTTP round-trip. `siteContext(locals)` picks the organization it shows: the
+  oldest, the one the site was set up with.
 - **Example content**, created on first run so the studio isn't empty.
 
 Delete `src/lib/schemaTypes/` and `src/routes/(site)/` once your own model exists —
 nothing else depends on them.
+
+**Which template?** This is the skeleton, the equivalent of Payload's blank template.
+For a page builder with a blog to build on, take
+[`website`](https://github.com/IcelandicIcecream/aphex-website)
+(`pnpm create aphex my-site --template website`).
 
 > This directory is mirrored to [**IcelandicIcecream/aphex-base**](https://github.com/IcelandicIcecream/aphex-base) on every change, so you can clone it directly as a standalone project:
 >
@@ -23,7 +29,7 @@ nothing else depends on them.
 > cd my-app && pnpm install
 > ```
 >
-> Or scaffold via the CLI: `pnpm aphex create`.
+> Or scaffold via the CLI: `pnpm create aphex my-app`.
 
 ## Deploy
 
@@ -107,6 +113,11 @@ shown by Vite. Use `pnpm dev --host` only when you intentionally want LAN or tun
 1. Go to `/admin/login` at the URL Vite printed
 2. Sign up with your email and password — the first user automatically becomes the super admin with a default organization
 3. Access God Mode at `/admin/god-mode` for instance-level administration
+
+Organizations: the site shows the first one. Anyone can be invited to it, and a super
+admin can create more (God Mode decides whether others may). Building one site, and
+want no second organization? Uncomment `allowOrganizationCreation: false` in
+`aphex.config.ts`: the admin stops offering it and the API refuses it.
 
 ## Defining Content Schemas
 

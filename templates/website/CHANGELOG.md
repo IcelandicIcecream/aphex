@@ -27,6 +27,17 @@ recorded in that template's changelog, not repeated here.
 
 ## Unreleased
 
+- **Redirects.** `@aphexcms/plugin-redirects` is in `aphex.client.ts`: a page or post whose
+  slug changes keeps its old address as a 301, and editors can add their own under
+  Redirects. `src/lib/server/redirects.ts` (new) follows them on a 404; the page and post
+  loads (`(site)/[slug]`, `(site)/posts/[slug]`) are wrapped in it. Add the package to
+  `package.json`.
+- **RSS and `llms.txt`.** `/posts/rss.xml` (newest twenty posts, linked from the layout's
+  `<head>`) and `/llms.txt` (pages and newest posts as Markdown). Both, and the sitemap,
+  are built in `src/lib/server/feeds.ts` (new) from published content only.
+- **The sitemap reads through `siteContext`**, not `findAllOrganizations()[0]`, and uses
+  the typed collections, so its casts are gone.
+
 - **A member's role can now be changed from the Members settings page**
   (`src/routes/(protected)/admin/settings/members/+page.svelte`). The endpoint
   (`PATCH /api/organizations/members`) and the `member.changeRole` capability already

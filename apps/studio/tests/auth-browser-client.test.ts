@@ -22,6 +22,9 @@ vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
 	});
 });
 
+// A fresh copy: the test setup loads `aphex.config.ts`, which reads `aphex.client.ts`,
+// so the client has already been made once with the real `fetch`.
+vi.resetModules();
 const { adminAuthClient } = await import('@aphexcms/auth/client');
 
 beforeEach(() => {

@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { ownsEmail } from '../../auth/verified-email';
 import { notifyOwnersOfRole } from '../../auth/team-notice';
 import { isAccepted, isExpired } from '../../auth/invitation-status';
+import { isGodModePath } from '../../auth/pages';
 import { isViewer } from '../../types/auth';
 import {
 	hasCapability,
@@ -46,8 +47,11 @@ import { assertMemberLimit, isLimitError } from '../../local-api/limits';
  * line (`export const load = createAdminLoad()`), and every admin view a release
  * adds is served without the host touching a file.
  *
- * A route the host defines under `/admin` wins over this catch-all, and gets none of
- * the admin's chrome, because the sidebar belongs to `<AphexStudio>`.
+ * It works as the catch-all's page load or, better, as the load of
+ * `src/routes/admin/+layout.server.ts`: then a page the app adds under `/admin`
+ * (`src/routes/admin/sessions/+page.svelte`) renders inside the studio, sidebar
+ * included, and one under `/admin/god-mode/` inside God Mode. As a page load, an
+ * app's own route under `/admin` wins over the catch-all and gets no sidebar.
  */
 export function createAdminLoad() {
 	return async function load(event: AdminLoadEvent): Promise<AdminPageData> {
@@ -78,6 +82,7 @@ export function createAdminLoad() {
 
 interface AdminLoadEvent {
 	locals: App.Locals;
+	/** No `path` on an app's own page under `/admin`, which the layout load also runs for. */
 	params: { path?: string };
 	url: URL;
 	request: Request;
@@ -100,11 +105,22 @@ function tokenAfter(path: string, prefix: string): string | null {
 }
 
 async function loadView(event: AdminLoadEvent): Promise<AdminViewData> {
+	const auth = event.locals.aphexAuth;
+
+	// In `src/routes/admin/+layout.server.ts`, this runs for the app's own pages too
+	// (`/admin/sessions`), which have no `path` param. Those are the app's: the studio
+	// draws the sidebar, or God Mode's header and tabs, around them. The hook has
+	// already sent anyone signed out to sign in, and anyone else away from God Mode.
+	if (event.params.path === undefined) {
+		if (!auth) return loadLogin(event.locals, event.url);
+		const godMode = isGodModePath(event.url.pathname);
+		if (godMode) requireSuperAdmin(auth);
+		return { view: 'app', godMode };
+	}
+
 	// `/admin` → path '' (rest param matches zero segments). Trim any trailing
 	// slash so `/admin/activity/` and `/admin/activity` resolve the same view.
-	const path = (event.params.path ?? '').replace(/\/+$/, '');
-
-	const auth = event.locals.aphexAuth;
+	const path = event.params.path.replace(/\/+$/, '');
 
 	// The account pages come first: these are the paths the auth hook lets through
 	// without a full session (`isPublicAdminPath`).

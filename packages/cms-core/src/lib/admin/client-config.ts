@@ -141,6 +141,12 @@ export interface AphexClientConfig {
 	 */
 	startView?: string;
 	/**
+	 * God Mode's own tabs, after General, Organizations and Users. Each is a page of the
+	 * app's under `/admin/god-mode/` (`src/routes/admin/god-mode/campus/+page.svelte`),
+	 * which gets God Mode's header and tabs, and only super admins reach.
+	 */
+	godMode?: { tabs?: { label: string; href: string }[] };
+	/**
 	 * Component overrides for the account views (login, invitations, invite, reset
 	 * password, two-factor). The escape hatch for
 	 * "we lose editability": default = frozen core view driven by branding; set an

@@ -63,8 +63,8 @@ Open **[localhost:5173/admin](http://localhost:5173/admin)** and sign up. The fi
 becomes the super admin.
 
 **An app you already have:** run `pnpm create aphex` inside it. It shows every file it will
-change before it changes anything, and never overwrites one of yours. The admin is one route,
-`src/routes/admin/[...path]`, and the rest comes from the package. See
+change before it changes anything, and never overwrites one of yours. The admin is one folder,
+`src/routes/admin`, and the rest comes from the package. See
 [Add to an existing app](https://docs.getaphex.com/add-to-existing-app).
 
 Projects use SQLite by default and create their tables on first boot, so there's nothing to

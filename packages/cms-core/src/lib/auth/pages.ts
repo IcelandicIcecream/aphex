@@ -35,3 +35,8 @@ export function isPublicAdminPath(path: string): boolean {
 		path.startsWith('/admin/secure-account/')
 	);
 }
+
+/** God Mode: `/admin/god-mode` and every page under it, core's or the app's. */
+export function isGodModePath(path: string): boolean {
+	return path === '/admin/god-mode' || path.startsWith('/admin/god-mode/');
+}

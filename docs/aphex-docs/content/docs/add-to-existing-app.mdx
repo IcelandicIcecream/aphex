@@ -24,7 +24,7 @@ To do it by hand, follow the rest of this guide. It uses SQLite, which needs no 
 src/routes/+layout.svelte            {@render children()}, nothing else
 src/routes/(site)/+layout.svelte     your header, footer, styles and tracking
 src/routes/(site)/+page.svelte       your pages, and the rest of them
-src/routes/admin/[...path]/          Aphex, where it is
+src/routes/admin/                    Aphex, where it is
 ```
 
 Fix relative imports in the moved layout, such as `../app.css` becoming `../../app.css`. `pnpm create aphex` tells you when your root layout needs this.
@@ -187,27 +187,37 @@ export {};
 
 ## 6. Add the admin route
 
-These two files mount the whole admin at `/admin`, sidebar and sign-in pages included. You can copy them as they are, and you shouldn't need to edit them again.
+These three files mount the whole admin at `/admin`, sidebar and sign-in pages included. You can copy them as they are, and you shouldn't need to edit them again.
 
-```ts title="src/routes/admin/[...path]/+page.server.ts"
+```ts title="src/routes/admin/+layout.server.ts"
 import { createAdminLoad } from '@aphexcms/cms-core/server';
 
 export const load = createAdminLoad();
 ```
 
-```svelte title="src/routes/admin/[...path]/+page.svelte"
+```svelte title="src/routes/admin/+layout.svelte"
 <script lang="ts">
 	import '@aphexcms/cms-core/admin.css';
 	import { AphexStudio } from '@aphexcms/cms-core/client';
 	import { aphexClient } from '$lib/aphex.client';
 
-	let { data } = $props();
+	let { data, children } = $props();
 </script>
 
-<AphexStudio {data} config={aphexClient} />
+<AphexStudio {data} config={aphexClient}>{@render children()}</AphexStudio>
+```
+
+```svelte title="src/routes/admin/[...path]/+page.svelte"
+<!-- Aphex's admin views, drawn by ../+layout.svelte. Never edit. -->
 ```
 
 The admin's styles are imported here, so they only load on admin pages and don't affect the rest of your site.
+
+### Pages of your own
+
+A page you add under `src/routes/admin` is drawn inside the admin, with the sidebar and the signed-in check, so `src/routes/admin/sessions/+page.svelte` is at `/admin/sessions`. Give it a load of its own if it needs data: `locals.aphexAuth` is the session. Link to it from the sidebar with `sidebar` in `aphex.client.ts`.
+
+Pages under `src/routes/admin/god-mode` are part of [God Mode](/god-mode#pages-of-your-own): only super admins reach them.
 
 You don't need route files for `/api` or `/media`, because the hook answers them. Your own routes still win, so an existing `src/routes/api/orders/+server.ts` keeps working.
 

@@ -1,16 +1,20 @@
 <script lang="ts">
 	/**
 	 * AphexStudio — the embedded admin mount, sidebar included. A host wires its whole
-	 * `/admin/*` surface in one frozen file:
+	 * `/admin/*` surface in `src/routes/admin/+layout.svelte`:
 	 *
-	 *   <AphexStudio {data} config={aphexClient} />
+	 *   <AphexStudio {data} config={aphexClient}>{@render children()}</AphexStudio>
 	 *
-	 * paired with `export const load = createAdminLoad()` in the catch-all's
-	 * `+page.server.ts`. `data.view` selects which view mounts. Everything the host
-	 * customizes travels in `config` (its `aphex.client.ts`), so this route file never
-	 * needs editing.
+	 * paired with `export const load = createAdminLoad()` in `+layout.server.ts` and an
+	 * empty `[...path]/+page.svelte`. `data.view` selects which view mounts; on a page of
+	 * the app's own under `/admin` (`view: 'app'`) it renders `children` there, inside
+	 * God Mode under `/admin/god-mode/`. Everything the host customizes travels in
+	 * `config` (its `aphex.client.ts`), so these route files never need editing.
+	 *
+	 * The older shape, this in the catch-all's `+page.svelte` with the load in its
+	 * `+page.server.ts`, still works; the app's own pages then get no sidebar.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { warnOnPluginDrift } from '../admin/plugin-drift';
 	import { fade } from 'svelte/transition';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
@@ -32,6 +36,7 @@
 	import ConfirmDialogHost from './admin/confirm-dialog/ConfirmDialogHost.svelte';
 	import OrganizationsView from './admin/OrganizationsView.svelte';
 	import GodModeView from './admin/GodModeView.svelte';
+	import GodModeShell from './admin/GodModeShell.svelte';
 	import ActivityView from './admin/ActivityView.svelte';
 	import SettingsShell from './admin/SettingsShell.svelte';
 	import MembersSettings from './admin/MembersSettings.svelte';
@@ -58,9 +63,11 @@
 		 * passes it here; the mount route file itself stays a frozen re-export.
 		 */
 		config: AphexClientConfig;
+		/** The app's own page under `/admin`, when this is the admin's layout. */
+		children?: Snippet;
 	}
 
-	let { data, config }: Props = $props();
+	let { data, config, children }: Props = $props();
 
 	// The client config is a stable module singleton, so destructuring it once is
 	// safe — the fields don't change across renders.
@@ -71,7 +78,8 @@
 		blockPreviews = {},
 		adminAuthClient,
 		components = {},
-		sidebar = {}
+		sidebar = {},
+		godMode = {}
 	} = config;
 
 	// In dev: an app that lists its plugins in both files gets told when the lists
@@ -263,7 +271,13 @@
 	{:else if data.view === 'organizations'}
 		<OrganizationsView {data} canCreate={shell?.canCreateOrganization ?? false} />
 	{:else if data.view === 'god-mode'}
-		<GodModeView {data} userEmail={shell?.auth.user.email ?? ''} />
+		<GodModeView {data} userEmail={shell?.auth.user.email ?? ''} tabs={godMode.tabs} />
+	{:else if data.view === 'app'}
+		{#if data.godMode}
+			<GodModeShell tabs={godMode.tabs}>{@render children?.()}</GodModeShell>
+		{:else}
+			{@render children?.()}
+		{/if}
 	{:else if data.view === 'settings'}
 		<SettingsShell organizationName={shell?.activeOrganization?.name}>
 			{#if data.tab === 'general'}

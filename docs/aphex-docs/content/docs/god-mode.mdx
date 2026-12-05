@@ -27,6 +27,21 @@ Anyone else who opens it is sent to `/admin`, and a visitor with no session is a
 
 Open the user-menu dropdown in the sidebar and click "God Mode" to enter. Use the breadcrumb / sidebar to navigate back out.
 
+## Pages of your own
+
+A page under `src/routes/admin/god-mode` is a God Mode page: it gets God Mode's header and tabs, and only super admins reach it. Everyone else is sent to `/admin` before its load runs. Add its tab in `aphex.client.ts`:
+
+```ts title="src/lib/aphex.client.ts"
+export const aphexClient: AphexClientConfig = {
+	// ...
+	godMode: {
+		tabs: [{ label: 'Campus', href: '/admin/god-mode/campus' }]
+	}
+};
+```
+
+Your tabs come after core's General, Organizations and Users.
+
 ## What you can do here
 
 ### See every organization

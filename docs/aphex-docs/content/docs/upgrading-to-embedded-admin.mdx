@@ -55,7 +55,7 @@ It also deletes helpers that only those routes used, such as `src/lib/auth-clien
 
 ### What it adds and changes
 
-- **Creates** `src/routes/admin/[...path]/+page.server.ts` and `+page.svelte`, the admin route, and `src/lib/aphex.client.ts`, which gives the admin your schemas, plugins and auth client.
+- **Creates** `src/routes/admin/+layout.server.ts`, `+layout.svelte` and `[...path]/+page.svelte`, the admin route, and `src/lib/aphex.client.ts`, which gives the admin your schemas, plugins and auth client.
 - **`aphex.config.ts`:**
   - Removes the `api` hook that sent the invitation email. Core sends it now, so leaving the hook means invitees get two emails.
   - Points `loginUrl` at `/admin/login`, if the sign-in pages were deleted.
@@ -115,7 +115,15 @@ A hook that runs after Aphex's in `sequence()` no longer sees `/api` and `/media
 
 ### The admin has no layout of its own
 
-`<AphexStudio>` renders the sidebar. If you kept your own admin layout as well, you get two sidebars, so delete its `+layout.svelte` and `+layout.server.ts`. `<AphexStudio>` no longer takes `activeTab` or `handleTabChange`. Pages of your own under `/admin` no longer get the sidebar. The admin's styles come from `import '@aphexcms/cms-core/admin.css'` in the route.
+`<AphexStudio>` renders the sidebar, from `src/routes/admin/+layout.svelte`. That layout is core's: if your old admin layout is still there, you get two sidebars, so replace it with core's. `<AphexStudio>` no longer takes `activeTab` or `handleTabChange`. The admin's styles come from `import '@aphexcms/cms-core/admin.css'` in the layout.
+
+The upgrade moves pages of your own into `src/routes/admin`, God Mode's into `src/routes/admin/god-mode`, and fixes their relative imports. An app already on the first 12 previews, with `+page.server.ts` and `+page.svelte` in `[...path]`, gets the layout in their place.
+
+#### Pages of your own
+
+A page you add under `src/routes/admin` is drawn inside the admin, with the sidebar and the signed-in check, so `src/routes/admin/sessions/+page.svelte` is at `/admin/sessions`. Give it a load of its own if it needs data: `locals.aphexAuth` is the session. Link to it from the sidebar with `sidebar` in `aphex.client.ts`.
+
+Pages under `src/routes/admin/god-mode` are part of [God Mode](/god-mode#pages-of-your-own): only super admins reach them.
 
 The sidebar's header is the organization switcher, so it shows the active organization. `customization.branding.title` appears in the browser tab and on the sign-in page.
 

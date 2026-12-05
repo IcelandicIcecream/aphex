@@ -118,12 +118,39 @@ const post: SchemaType = {
 export const schemaTypes = [post];
 `;
 
-export const adminPageServer = `import { createAdminLoad } from '@aphexcms/cms-core/server';
+/**
+ * The admin is three files nobody edits. The layout draws the studio, sidebar
+ * included, around every page under `/admin`: core's views (the catch-all) and any
+ * page the app adds there, such as `src/routes/admin/reports/+page.svelte`.
+ */
+export const adminLayoutServerPath = 'src/routes/admin/+layout.server.ts';
+
+export const adminLayoutServer = `import { createAdminLoad } from '@aphexcms/cms-core/server';
 
 export const load = createAdminLoad();
 `;
 
+export const adminLayoutPath = 'src/routes/admin/+layout.svelte';
+
+export const adminLayoutSvelte = (kit: Kit) => `<script lang="ts">
+	import '@aphexcms/cms-core/admin.css';
+	import { AphexStudio } from '@aphexcms/cms-core/client';
+	import { aphexClient } from '${libImport(kit, 'aphex.client', adminLayoutPath)}';
+
+	let { data, children } = $props();
+</script>
+
+<AphexStudio {data} config={aphexClient}>{@render children()}</AphexStudio>
+`;
+
 export const adminPagePath = 'src/routes/admin/[...path]/+page.svelte';
+
+/** Core's views, which the layout draws: this route only gives them their URLs. */
+export const adminCatchAll = `<!-- Aphex's admin views, drawn by ../+layout.svelte. Never edit. -->
+`;
+
+/** Before the layout: the studio in the catch-all, with its load beside it. */
+export const adminPageServer = adminLayoutServer;
 
 export const adminPageSvelte = (kit: Kit) => `<script lang="ts">
 	import '@aphexcms/cms-core/admin.css';

@@ -4,7 +4,17 @@ import { join, posix, relative, sep } from 'node:path';
 import type { AppInfo } from '../init/detect.js';
 import { patchAppDts, patchViteConfig, type PatchResult } from '../init/patch.js';
 import type { Change } from '../init/plan.js';
-import { adminPageServer, adminPageSvelte, kitOf, type Kit } from '../init/templates.js';
+import {
+	adminCatchAll,
+	adminLayoutPath,
+	adminLayoutServer,
+	adminLayoutServerPath,
+	adminLayoutSvelte,
+	adminPagePath,
+	adminPageSvelte,
+	kitOf,
+	type Kit
+} from '../init/templates.js';
 import { KNOWN_FILES, KNOWN_LINES } from './known-files.js';
 import { lineHash, meaningfulLines } from './lines.js';
 import {
@@ -201,6 +211,70 @@ function importsIn(path: string, source: string): Set<string> {
 		}
 	}
 	return found;
+}
+
+/**
+ * A file of the app's moved from `from` to `to`: its relative imports point at the same
+ * files from the new place, or at their new place when they move too.
+ */
+export function moveImports(
+	source: string,
+	from: string,
+	to: string,
+	movedTo: (path: string) => string | undefined
+): string {
+	return source.replace(SPECIFIER, (match, specifier: string) => {
+		if (!specifier.startsWith('.')) return match;
+		const target = posix.normalize(posix.join(posix.dirname(from), specifier));
+		const destination = movedTo(target) ?? target;
+		let next = posix.relative(posix.dirname(to), destination);
+		if (!next.startsWith('.')) next = `./${next}`;
+		return next === specifier ? match : match.replace(specifier, next);
+	});
+}
+
+/** The catch-all page as create-aphex wrote it before the layout: only the studio. */
+export function isStudioOnlyPage(source: string): boolean {
+	const script = source.match(/<script[^>]*>([\s\S]*?)<\/script>/)?.[1] ?? '';
+	const markup = source.replace(/<script[\s\S]*?<\/script>/g, '').trim();
+	if (!/^<AphexStudio\s+\{data\}\s+config=\{aphexClient\}\s*\/>$/.test(markup)) return false;
+	return script
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line && !line.startsWith('//'))
+		.every(
+			(line) =>
+				/^import\s+['"]@aphexcms\/cms-core\/admin\.css['"];?$/.test(line) ||
+				/^import\s+\{\s*AphexStudio\s*\}\s+from\s+['"]@aphexcms\/cms-core\/client['"];?$/.test(
+					line
+				) ||
+				/^import\s+\{\s*aphexClient\s*\}\s+from\s+['"][^'"]*aphex\.client(\.js|\.ts)?['"];?$/.test(
+					line
+				) ||
+				/^let\s+\{\s*data\s*\}\s*=\s*\$props\(\);?$/.test(line)
+		);
+}
+
+/** The catch-all's load as create-aphex wrote it: only `createAdminLoad()`. */
+export function isAdminLoadOnly(source: string): boolean {
+	const lines = source
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line && !line.startsWith('//'));
+	return (
+		lines.length === 2 &&
+		/^import\s+\{\s*createAdminLoad\s*\}\s+from\s+['"]@aphexcms\/cms-core\/server['"];?$/.test(
+			lines[0]
+		) &&
+		/^export\s+const\s+load\s*=\s*createAdminLoad\(\);?$/.test(lines[1])
+	);
+}
+
+/** Pages the app has under `src/routes/admin` besides core's catch-all. */
+function ownAdminPages(cwd: string): string[] {
+	return filesUnder(cwd, 'src/routes/admin').filter(
+		(path) => /\+page(\.server)?\.(svelte|ts|js)$/.test(path) && !path.includes('[...path]')
+	);
 }
 
 function read(cwd: string, path: string): string | undefined {
@@ -604,6 +678,8 @@ export function buildUpgradePlan(app: AppInfo, options: UpgradeOptions = {}): Up
 	const removedUnits: RouteUnit[] = [];
 	let sidebarLinks: SidebarLinks | undefined;
 	const keeps: UpgradeChange[] = [];
+	/** The app's own files that move under core's admin: old path to new. */
+	const moves = new Map<string, string>();
 
 	// Every edit goes through here, so two edits to one file become one change.
 	const edited = new Map<string, string>();
@@ -648,21 +724,55 @@ export function buildUpgradePlan(app: AppInfo, options: UpgradeOptions = {}): Up
 			sidebarLinks ??= sidebarLinksIn(read(cwd, path) ?? '');
 		}
 		for (const unitPath of unit.paths) {
+			// The app's own files move under core's admin when the unit says where, unless
+			// something is already there; otherwise they stay where they are.
+			// Text only: a moved file is rewritten, and an image would be read as text.
+			const destination = (path: string) =>
+				unit.moveTo && /\.(svelte|ts|js|css|json|md)$/.test(path)
+					? unit.moveTo + path.slice(unitPath.length)
+					: undefined;
+			const staying = ownFiles.filter((path) => {
+				const to = destination(path);
+				return !to || existsSync(join(cwd, to));
+			});
 			// A folder with files of the app's own left in it isn't deleted whole.
 			const whole =
-				isDir(cwd, unitPath) && !ownFiles.some((path) => path.startsWith(`${unitPath}/`));
+				isDir(cwd, unitPath) && !staying.some((path) => path.startsWith(`${unitPath}/`));
 			const dir = whole ? unitPath : undefined;
 			for (const path of filesUnder(cwd, unitPath)) {
-				if (ownFiles.includes(path)) {
+				if (staying.includes(path)) {
 					keeps.push({ path, action: 'keep', reason: 'you added it' });
 					continue;
 				}
 				deleted.add(path);
-				deletes.push({ path, action: 'delete', reason: `core serves ${unit.servedAt}`, dir });
+				const to = ownFiles.includes(path) ? destination(path) : undefined;
+				if (to) moves.set(path, to);
+				deletes.push({
+					path,
+					action: 'delete',
+					reason: to ? `moved to ${to}` : `core serves ${unit.servedAt}`,
+					dir
+				});
 			}
 		}
 	}
-	const remaining = () => sourceFiles(cwd).filter((path) => !deleted.has(path));
+
+	// A moved file keeps pointing at what it imported, and at a moved file's new place.
+	const movedTo = (target: string) => {
+		for (const [from, to] of moves) {
+			if (from === target) return to;
+			if (from.startsWith(`${target}.`))
+				return to.slice(0, to.length - (from.length - target.length));
+		}
+		return undefined;
+	};
+	for (const [from, to] of moves) {
+		edited.set(to, moveImports(read(cwd, from) ?? '', from, to, movedTo));
+	}
+	const remaining = () => [
+		...sourceFiles(cwd).filter((path) => !deleted.has(path)),
+		...[...moves.values()].filter((path) => /\.(svelte|ts|js)$/.test(path))
+	];
 
 	const signInMoved = removedUnits.some((unit) => unit.label === SIGN_IN_UNIT);
 
@@ -729,15 +839,43 @@ export function buildUpgradePlan(app: AppInfo, options: UpgradeOptions = {}): Up
 		}
 	}
 
-	// What the new admin needs. Created only when missing.
+	// What the new admin needs. Created only when missing, or when the upgrade deletes
+	// what's there (an old admin layout that drew its own sidebar).
+	const absent = (path: string) => deleted.has(path) || read(cwd, path) === undefined;
 	const create = (path: string, content: string) => {
-		if (read(cwd, path) === undefined) creates.push({ path, action: 'create', content });
+		if (absent(path) && !edited.has(path)) creates.push({ path, action: 'create', content });
 	};
-	create('src/routes/admin/[...path]/+page.server.ts', adminPageServer);
-	create('src/routes/admin/[...path]/+page.svelte', adminPageSvelte(kitOf(app)));
-	apply('src/routes/admin/[...path]/+page.svelte', (source) =>
-		dropStudioTabProps(source, kitOf(app))
-	);
+	const kit = kitOf(app);
+	const catchAllLoad = 'src/routes/admin/[...path]/+page.server.ts';
+	apply(adminPagePath, (source) => dropStudioTabProps(source, kit));
+	if (absent(adminPagePath) && absent(catchAllLoad)) {
+		create(adminLayoutServerPath, adminLayoutServer);
+		create(adminLayoutPath, adminLayoutSvelte(kit));
+		create(adminPagePath, adminCatchAll);
+	} else if (absent(adminLayoutPath) && absent(adminLayoutServerPath)) {
+		// The studio in the catch-all, as before 12.1: it moves to the layout, so pages
+		// of the app's own under /admin render inside the admin, sidebar included.
+		const page = current(adminPagePath) ?? '';
+		const load = current(catchAllLoad) ?? '';
+		if (isStudioOnlyPage(page) && isAdminLoadOnly(load)) {
+			deleted.add(catchAllLoad);
+			deletes.push({
+				path: catchAllLoad,
+				action: 'delete',
+				reason: 'its load moves to the layout'
+			});
+			edited.set(adminPagePath, adminCatchAll);
+			create(adminLayoutServerPath, adminLayoutServer);
+			create(adminLayoutPath, adminLayoutSvelte(kit));
+		} else if (moves.size > 0 || ownAdminPages(cwd).length > 0) {
+			manual.push({
+				path: adminLayoutPath,
+				action: 'manual',
+				instructions:
+					'Your pages under /admin render without the sidebar until <AphexStudio> moves to\nsrc/routes/admin/+layout.svelte, with createAdminLoad() in its +layout.server.ts.\nSee "Your own admin pages" in the upgrade guide.'
+			});
+		}
+	}
 	apply('src/lib/aphex.client.ts', dropDefaultTitle);
 	const clientExists = read(cwd, 'src/lib/aphex.client.ts') !== undefined;
 	if (clientExists && sidebarLinks) {
@@ -807,7 +945,11 @@ export function buildUpgradePlan(app: AppInfo, options: UpgradeOptions = {}): Up
 	}
 	const updates: UpgradeChange[] = [...edited.entries()]
 		.filter(([path, code]) => code !== read(cwd, path))
-		.map(([path, content]) => ({ path, action: 'update', content }));
+		.map(([path, content]) =>
+			read(cwd, path) === undefined
+				? { path, action: 'create', content }
+				: { path, action: 'update', content }
+		);
 	const specs = declaredSpecs(cwd);
 	const fromNpm = (name: string) => isRegistrySpec(specs[name]);
 	const local = [...app.installed]

@@ -50,9 +50,12 @@ function describeKept({ unit, edited, sidebarLinks }: KeptUnit): string {
 	for (const file of edited) {
 		if (file.added) {
 			// A marker unit is files of the app's own, so replacing it does delete them.
-			lines.push(
-				`${pc.cyan(file.path)}: a file you added${unit.marker ? '' : ', which stays either way'}`
-			);
+			const kept = unit.marker
+				? ''
+				: unit.moveTo
+					? ", which moves into core's admin if you replace this"
+					: ', which stays either way';
+			lines.push(`${pc.cyan(file.path)}: a file you added${kept}`);
 		} else if (file.ownLines.length === 0) {
 			lines.push(`${pc.cyan(file.path)}: you removed lines from Aphex's version`);
 		} else {
@@ -69,6 +72,11 @@ function describeKept({ unit, edited, sidebarLinks }: KeptUnit): string {
 		unit.keptMeans ??
 			`Core serves ${unit.servedAt} now. Your route wins over core's while it exists.`
 	);
+	if (unit.moveTo && edited.some((file) => file.added)) {
+		lines.push(
+			`Replacing it moves the files you added to ${unit.moveTo}, where they render inside core's admin at the same URLs.`
+		);
+	}
 	const moved = sidebarLinks?.tiers.reduce((sum, { items }) => sum + items.length, 0) ?? 0;
 	if (moved > 0) {
 		const left = sidebarLinks?.skipped.length ?? 0;

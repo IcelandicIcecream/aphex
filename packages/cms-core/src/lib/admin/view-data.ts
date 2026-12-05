@@ -207,7 +207,19 @@ export type AdminViewData =
 	| AdminSecureAccountData
 	| AdminTwoFactorData
 	| AdminOrganizationsData
-	| AdminGodModeData;
+	| AdminGodModeData
+	| AdminAppPageData;
+
+/**
+ * A page of the app's own under `/admin` (`src/routes/admin/sessions/+page.svelte`),
+ * with `createAdminLoad` in `src/routes/admin/+layout.server.ts`. The studio draws
+ * the sidebar around it, and God Mode's header and tabs around one under
+ * `/admin/god-mode/`, which only super admins reach.
+ */
+export interface AdminAppPageData {
+	view: 'app';
+	godMode: boolean;
+}
 
 /** An organization in the lists under `/admin/organizations` and God Mode. */
 export interface AdminOrganizationListItem {

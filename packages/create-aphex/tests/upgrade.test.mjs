@@ -561,22 +561,39 @@ test('a kept folder says which lines are the person’s own, and can be replaced
 	assert.equal(a['src/lib/server/auth/index.ts'], 'update');
 });
 
-test('files the app added to a folder core serves stay, and alone they don’t keep the folder', () => {
+test('pages the app added to the old admin move under core’s, and alone they don’t keep the folder', () => {
 	const dir = oldApp((dir) => {
 		mkdirSync(join(dir, 'src/routes/(protected)/admin/analytics'), { recursive: true });
 		writeFileSync(
 			join(dir, 'src/routes/(protected)/admin/analytics/+page.svelte'),
-			'<h1>Analytics</h1>\n'
+			"<script lang=\"ts\">\n\timport Chart from './Chart.svelte';\n\timport { title } from '../../../../lib/titles';\n</script>\n\n<h1>{title}</h1><Chart />\n"
+		);
+		writeFileSync(
+			join(dir, 'src/routes/(protected)/admin/analytics/Chart.svelte'),
+			'<svg></svg>\n'
 		);
 		writeFileSync(join(dir, 'src/routes/login/logo.png'), 'png');
 	});
 	const plan = buildUpgradePlan(detectApp(dir));
 	assert.deepEqual(plan.kept, []);
 	const a = actions(plan);
-	assert.equal(a['src/routes/(protected)/admin/analytics/+page.svelte'], 'keep');
+	assert.equal(a['src/routes/(protected)/admin/analytics/+page.svelte'], 'delete');
+	assert.equal(a['src/routes/admin/analytics/+page.svelte'], 'create');
+	assert.equal(a['src/routes/admin/analytics/Chart.svelte'], 'create');
 	assert.equal(a['src/routes/(protected)/admin/+layout.svelte'], 'delete');
+	// Not text, so it stays where it is rather than be rewritten.
 	assert.equal(a['src/routes/login/logo.png'], 'keep');
 	assert.equal(a['src/routes/login/+page.svelte'], 'delete');
+
+	// One folder shallower: an import out of the moved folder still finds its file,
+	// and one inside it moves with it.
+	const moved = plan.changes.find(
+		(change) => change.path === 'src/routes/admin/analytics/+page.svelte'
+	);
+	assert.match(moved.content, /from '\.\.\/\.\.\/\.\.\/lib\/titles'/);
+	assert.match(moved.content, /from '\.\/Chart\.svelte'/);
+	// And the admin is the layout shape, so the moved page gets the sidebar.
+	assert.equal(a['src/routes/admin/+layout.svelte'], 'create');
 
 	// Once Aphex's files are gone, there's nothing left to do.
 	for (const change of plan.changes) {
@@ -588,6 +605,40 @@ test('files the app added to a folder core serves stay, and alone they don’t k
 		}
 	}
 	assert.deepEqual(buildUpgradePlan(detectApp(dir)).changes, []);
+});
+
+test('an admin from before the layout moves its studio into one', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'aphex-catchall-'));
+	const write = (path, content) => {
+		mkdirSync(dirname(join(dir, path)), { recursive: true });
+		writeFileSync(join(dir, path), content);
+	};
+	write(
+		'package.json',
+		JSON.stringify({ dependencies: { '@aphexcms/cms-core': '12.0.0', '@sveltejs/kit': '2.60.0' } })
+	);
+	write(
+		'src/routes/admin/[...path]/+page.server.ts',
+		"import { createAdminLoad } from '@aphexcms/cms-core/server';\n\n// Never hand-edit.\nexport const load = createAdminLoad();\n"
+	);
+	write(
+		'src/routes/admin/[...path]/+page.svelte',
+		"<script lang=\"ts\">\n\timport '@aphexcms/cms-core/admin.css';\n\timport { AphexStudio } from '@aphexcms/cms-core/client';\n\timport { aphexClient } from '$lib/aphex.client';\n\n\tlet { data } = $props();\n</script>\n\n<AphexStudio {data} config={aphexClient} />\n"
+	);
+	const a = actions(buildUpgradePlan(detectApp(dir)));
+	assert.equal(a['src/routes/admin/[...path]/+page.server.ts'], 'delete');
+	assert.equal(a['src/routes/admin/[...path]/+page.svelte'], 'update');
+	assert.equal(a['src/routes/admin/+layout.server.ts'], 'create');
+	assert.equal(a['src/routes/admin/+layout.svelte'], 'create');
+
+	// A catch-all the app changed is left alone.
+	write(
+		'src/routes/admin/[...path]/+page.svelte',
+		'<script lang="ts">\n\timport { AphexStudio } from \'@aphexcms/cms-core/client\';\n\timport { aphexClient } from \'$lib/aphex.client\';\n\tlet { data } = $props();\n</script>\n\n<div class="mine"><AphexStudio {data} config={aphexClient} /></div>\n'
+	);
+	const b = actions(buildUpgradePlan(detectApp(dir)));
+	assert.equal(b['src/routes/admin/[...path]/+page.server.ts'], undefined);
+	assert.equal(b['src/routes/admin/+layout.svelte'], undefined);
 });
 
 test('a file left that imports a deleted one is flagged', () => {

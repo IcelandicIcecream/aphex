@@ -6,7 +6,7 @@ import type { RolesService } from '../services/roles-service';
 import type { AuthProvider } from './provider';
 import { resolveCapabilities } from '../types/capabilities';
 import { isAuthError } from './auth-errors';
-import { authPagesBase, isPublicAdminPath } from './pages';
+import { authPagesBase, isGodModePath, isPublicAdminPath } from './pages';
 import { scopeToTenant, type Tenant } from './tenant';
 import { isMcpEnabled, isMcpPath } from '../mcp/paths';
 import {
@@ -125,6 +125,10 @@ export async function handleAuthHook(
 			if (auth?.type !== 'session') throw redirect(302, `${pagesBase}/invitations`);
 			await hydrate(auth);
 			event.locals.aphexAuth = auth;
+			// God Mode is for super admins, its pages and any the app adds under it alike.
+			// Checked here, not only in `createAdminLoad`: an app page's own `load` runs
+			// beside the layout's, so a check there alone would still send its data.
+			if (isGodModePath(path) && auth.user.role !== 'super_admin') throw redirect(302, '/admin');
 		} else {
 			const error = failure;
 			// Pending invitations always route to the dedicated review page.

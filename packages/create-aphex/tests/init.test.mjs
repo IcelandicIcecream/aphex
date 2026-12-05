@@ -201,7 +201,8 @@ test('plan: a fresh sv app gets every file and the guide’s packages', () => {
 		'aphex.config.ts': 'create',
 		'src/lib/schemaTypes/index.ts': 'create',
 		'src/lib/aphex.client.ts': 'create',
-		'src/routes/admin/[...path]/+page.server.ts': 'create',
+		'src/routes/admin/+layout.server.ts': 'create',
+		'src/routes/admin/+layout.svelte': 'create',
 		'src/routes/admin/[...path]/+page.svelte': 'create',
 		'vite.config.ts': 'update',
 		'src/hooks.server.ts': 'create',
@@ -420,10 +421,7 @@ test('plan: a Kit 3 app gets src/env.ts, #lib imports and aphex.config.ts type-c
 	assert.match(config, /client: aphexClient,/);
 	assert.doesNotMatch(config, /schemaTypes/);
 	assert.match(file('src/lib/aphex.client.ts').content, /plugins: \[\]/);
-	assert.match(
-		file('src/routes/admin/[...path]/+page.svelte').content,
-		/from '#lib\/aphex\.client\.js'/
-	);
+	assert.match(file('src/routes/admin/+layout.svelte').content, /from '#lib\/aphex\.client\.js'/);
 	assert.match(file('src/lib/aphex.client.ts').content, /from '#lib\/schemaTypes\/index\.js'/);
 	assert.match(
 		file('tsconfig.json').content,
@@ -444,8 +442,8 @@ test('plan: a Kit 3 app without #lib imports by relative path, and lists env var
 	const plan = buildPlan(detectApp(dir), defaults, 'secret');
 	const file = (path) => plan.changes.find((change) => change.path === path);
 	assert.match(
-		file('src/routes/admin/[...path]/+page.svelte').content,
-		/from '\.\.\/\.\.\/\.\.\/lib\/aphex\.client\.js'/
+		file('src/routes/admin/+layout.svelte').content,
+		/from '\.\.\/\.\.\/lib\/aphex\.client\.js'/
 	);
 	assert.match(file('src/lib/aphex.client.ts').content, /from '\.\/schemaTypes\/index\.js'/);
 	assert.equal(file('src/env.ts').action, 'manual');

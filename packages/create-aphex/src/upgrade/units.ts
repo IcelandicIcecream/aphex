@@ -16,6 +16,11 @@ export interface RouteUnit {
 	marker?: RegExp;
 	/** What keeping it means, when that's worse than the app's route winning over core's. */
 	keptMeans?: string;
+	/**
+	 * Where the app's own files in it go when the rest is deleted: its pages, moved under
+	 * `src/routes/admin`, render inside core's admin and keep their URLs.
+	 */
+	moveTo?: string;
 }
 
 export const ROUTE_UNITS: RouteUnit[] = [
@@ -35,7 +40,8 @@ export const ROUTE_UNITS: RouteUnit[] = [
 	{
 		label: 'admin pages and layout',
 		paths: ['src/routes/(protected)/admin'],
-		servedAt: '/admin'
+		servedAt: '/admin',
+		moveTo: 'src/routes/admin'
 	},
 	{
 		label: 'sign-in pages',
@@ -49,7 +55,12 @@ export const ROUTE_UNITS: RouteUnit[] = [
 		],
 		servedAt: '/admin/login and the other account pages'
 	},
-	{ label: 'God Mode', paths: ['src/routes/god-mode'], servedAt: '/admin/god-mode' },
+	{
+		label: 'God Mode',
+		paths: ['src/routes/god-mode'],
+		servedAt: '/admin/god-mode',
+		moveTo: 'src/routes/admin/god-mode'
+	},
 	{ label: 'API catch-all', paths: ['src/routes/api/[...slug]'], servedAt: '/api (by the hook)' },
 	{
 		label: 'instance settings API',

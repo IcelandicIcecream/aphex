@@ -40,7 +40,7 @@ Work through [Breaking changes](#breaking-changes) in order. For each one, run t
 
 ### 2. The admin is one route, and core draws it
 
-Core serves the whole admin from `src/routes/admin/[...path]`: the studio, its sidebar, settings, organizations and God Mode.
+Core serves the whole admin from `src/routes/admin`: the studio, its sidebar, settings, organizations and God Mode. A layout draws it, and pages of your own in the same folder get its sidebar.
 
 - **Tool:** deletes the template's admin routes, layouts and helpers. It creates the catch-all and `src/lib/aphex.client.ts`.
 - **Find:**
@@ -54,7 +54,7 @@ Core serves the whole admin from `src/routes/admin/[...path]`: the studio, its s
   - Import the styles in the route: `import '@aphexcms/cms-core/admin.css'`.
   - Move sidebar links to `sidebar` in `aphex.client.ts`.
 
-  A page of your own under `/admin` no longer gets the sidebar. To keep it, make it a [plugin tool](/plugins).
+  A page of your own under `/admin` stays a page: the upgrade moves it to `src/routes/admin`, where it gets the sidebar.
 
   An app that keeps its own admin layout (from `templates/base`) has to hide its sidebar when `page.data.standalone` is true. The account pages set it.
 
@@ -87,33 +87,37 @@ Before deleting a file, check it for changes of your own, and move each one to i
 | `+layout.server.ts`, `agentEnabled = !!cmsConfig.aiProvider`                                    | Whether the assistant button shows                  | Core reads `aiProvider` the same way                                                                                                                                                                   |
 | `+layout.server.ts`, `faviconUrl` read from a `siteSettings` document                           | The admin's favicon                                 | `customization.branding.favicon` in `aphex.config.ts`: a URL, or `async ({ aphex, auth }) => url`. Moving the old load into that function keeps a per-organization favicon                             |
 | `+layout.svelte`, `enableGraphiQL` from `graphqlSettings`                                       | The Vision tab                                      | Core. To hide the tab, use `tabs: { vision: false }`                                                                                                                                                   |
-| `+page.server.ts`, `documentTypes`, `graphqlSettings`, `isReadOnly`, `userPreferences`          | The studio's data                                   | `createAdminLoad()` in `src/routes/admin/[...path]/+page.server.ts`. Don't edit that file                                                                                                              |
+| `+page.server.ts`, `documentTypes`, `graphqlSettings`, `isReadOnly`, `userPreferences`          | The studio's data                                   | `createAdminLoad()` in `src/routes/admin/+layout.server.ts`. Don't edit that file                                                                                                                      |
 | `admin/activity`                                                                                | The jobs view                                       | Core, at `/admin/activity`                                                                                                                                                                             |
 | `admin/organizations` and its `_components`                                                     | Listing and creating organizations                  | Core, at `/admin/organizations`                                                                                                                                                                        |
 | `admin/settings/*` and its `_components`: General, Members, Roles, Plugins, Profile, API tokens | The settings pages                                  | Core, at `/admin/settings/*`. **These can't be replaced.** If you changed one, keep a note of the change: a plugin setting goes in an `aphex/settings` part, and anything else needs an issue          |
 | `god-mode`                                                                                      | Instance administration                             | Core, at `/admin/god-mode`                                                                                                                                                                             |
 | `login`, `invitations`, `invite`, `reset-password`, `two-factor`                                | The account pages                                   | Core, under `/admin`. To replace one, use `components` in `aphex.client.ts` (see [3](#3-the-account-pages-are-under-admin))                                                                            |
 | `api/[...slug]`, `media/[id]/[filename]`                                                        | REST and media                                      | The hook (see [5](#5-the-hook-answers-api-and-media))                                                                                                                                                  |
-| A page of your own under `(protected)/admin`                                                    | Your own admin screen                               | A [plugin tool](/plugins), so it's drawn inside the studio with the sidebar. Its `navigate` and `createDocument` reach the rest of the admin                                                           |
+| A page of your own under `(protected)/admin`                                                    | Your own admin screen                               | A page under `src/routes/admin`, drawn inside the admin with the sidebar. The upgrade moves it there; God Mode pages go to `src/routes/admin/god-mode`                                                 |
 
-The new admin route is two frozen files:
+The new admin route is three frozen files:
 
-```svelte title="src/routes/admin/[...path]/+page.svelte"
+```ts title="src/routes/admin/+layout.server.ts"
+import { createAdminLoad } from '@aphexcms/cms-core/server';
+
+export const load = createAdminLoad();
+```
+
+```svelte title="src/routes/admin/+layout.svelte"
 <script lang="ts">
 	import '@aphexcms/cms-core/admin.css';
 	import { AphexStudio } from '@aphexcms/cms-core/client';
 	import { aphexClient } from '$lib/aphex.client';
 
-	let { data } = $props();
+	let { data, children } = $props();
 </script>
 
-<AphexStudio {data} config={aphexClient} />
+<AphexStudio {data} config={aphexClient}>{@render children()}</AphexStudio>
 ```
 
-```ts title="src/routes/admin/[...path]/+page.server.ts"
-import { createAdminLoad } from '@aphexcms/cms-core/server';
-
-export const load = createAdminLoad();
+```svelte title="src/routes/admin/[...path]/+page.svelte"
+<!-- Aphex's admin views, drawn by ../+layout.svelte. Never edit. -->
 ```
 
 Everything that used to be customized in the route files goes in `aphex.client.ts`:

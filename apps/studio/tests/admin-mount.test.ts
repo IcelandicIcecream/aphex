@@ -179,6 +179,34 @@ describe('createAdminLoad', () => {
 		});
 	});
 
+	// As the load of `src/routes/admin/+layout.server.ts`, it runs for the app's own
+	// pages too, which have no `path` param.
+	function appPageEvent(pathname: string, auth: unknown) {
+		const event = loadEvent('', auth) as unknown as { params: object; url: URL };
+		return { ...event, params: {}, url: new URL(`http://localhost${pathname}`) } as never;
+	}
+
+	it('gives a page of the app’s own under /admin the sidebar', async () => {
+		const data = await load(appPageEvent('/admin/reports', session()));
+		expect(data).toMatchObject({ view: 'app', godMode: false });
+		expect(data.shell?.activeOrganization?.slug).toBe('acme');
+	});
+
+	it('puts an app page under /admin/god-mode in God Mode, for super admins only', async () => {
+		const data = await load(appPageEvent('/admin/god-mode/campus', session('super_admin')));
+		expect(data).toMatchObject({ view: 'app', godMode: true });
+		await expect(load(appPageEvent('/admin/god-mode/campus', session()))).rejects.toMatchObject({
+			status: 302,
+			location: '/admin'
+		});
+	});
+
+	it('shows sign-in on an app page with no session', async () => {
+		const data = await load(appPageEvent('/admin/reports', null));
+		expect(data.view).toBe('login');
+		expect(data.shell).toBeNull();
+	});
+
 	it('has no sidebar for a full-page view', async () => {
 		const data = await load(loadEvent('invitations', session()));
 		expect(data.standalone).toBe(true);

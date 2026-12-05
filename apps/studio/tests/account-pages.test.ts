@@ -248,6 +248,26 @@ describe('auth hook', () => {
 		await expect(run).rejects.toMatchObject({ location: '/admin/login?error=no_session' });
 	});
 
+	it('keeps God Mode, and any page the app adds under it, to super admins', async () => {
+		const as = (role: string) => async () => ({
+			type: 'session',
+			user: { id: 'u', email: 'sam@example.com', name: 'Sam', role },
+			session: { id: 's', expiresAt: new Date(Date.now() + 60_000) },
+			organizationId: 'org-1',
+			organizationRole: 'owner'
+		});
+		for (const path of ['/admin/god-mode', '/admin/god-mode/campus']) {
+			await expect(runHook(path, '/admin/login', as('editor')).run, path).rejects.toMatchObject({
+				location: '/admin'
+			});
+			await expect(runHook(path, '/admin/login', as('super_admin')).run, path).resolves.toBeNull();
+		}
+		// Only God Mode's own address and what's under it.
+		await expect(
+			runHook('/admin/god-modeling', '/admin/login', as('editor')).run
+		).resolves.toBeNull();
+	});
+
 	it('sends a session with no organization to the invitations view', async () => {
 		const { run } = runHook('/admin', '/admin/login', pending);
 		await expect(run).rejects.toMatchObject({ location: '/admin/invitations' });

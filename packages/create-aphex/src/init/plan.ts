@@ -11,9 +11,12 @@ import {
 	type PatchResult
 } from './patch.js';
 import {
+	adminCatchAll,
+	adminLayoutPath,
+	adminLayoutServer,
+	adminLayoutServerPath,
+	adminLayoutSvelte,
 	adminPagePath,
-	adminPageServer,
-	adminPageSvelte,
 	aphexClient,
 	aphexConfig,
 	appDts,
@@ -91,12 +94,9 @@ export function buildPlan(app: AppInfo, choices: InitChoices, secret: string): P
 		createOnly(app, 'aphex.config.ts', aphexConfig(choices, titleFromName(app.name), kit)),
 		createOnly(app, 'src/lib/schemaTypes/index.ts', schemaTypesIndex),
 		createOnly(app, 'src/lib/aphex.client.ts', aphexClient(kit)),
-		{
-			path: 'src/routes/admin/[...path]/+page.server.ts',
-			action: 'create',
-			content: adminPageServer
-		},
-		{ path: adminPagePath, action: 'create', content: adminPageSvelte(kit) }
+		{ path: adminLayoutServerPath, action: 'create', content: adminLayoutServer },
+		{ path: adminLayoutPath, action: 'create', content: adminLayoutSvelte(kit) },
+		{ path: adminPagePath, action: 'create', content: adminCatchAll }
 	];
 
 	if (kit.major === 3) {

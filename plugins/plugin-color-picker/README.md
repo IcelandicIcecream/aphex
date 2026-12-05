@@ -10,24 +10,26 @@ color composes on top of them.
 pnpm add @aphexcms/plugin-color-picker
 ```
 
-Register it once in your client-safe plugin registry (`src/lib/plugins.ts`):
+List it once, in `plugins` in `src/lib/aphex.client.ts`. The admin reads it there, and `aphex.config.ts` reads it from that file (`client: aphexClient`), so the engine and the admin both run it:
 
-```ts
+```ts title="src/lib/aphex.client.ts"
 import { colorPickerPlugin } from '@aphexcms/plugin-color-picker';
 
-export const plugins = [colorPickerPlugin()];
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [colorPickerPlugin()],
+	adminAuthClient
+};
 ```
 
 That single registration does three things: adds the picker widget, registers the
 `type: 'color'` field type (so it's type-safe with no extra import), and installs the
 transform that expands it.
 
-Those land on **both planes**, so `plugins.ts` has to reach both: `aphex.config.ts`
-imports it (the engine needs the transform) and the admin passes it to
-`<AdminApp {plugins} />` (the browser needs the widget). Scaffolded projects are already
-wired this way, so there's nothing further to do — but in a hand-rolled setup,
-registering on only one side leaves you with either a `color` field the engine can't
-expand, or an expanded field with no picker.
+Those land on **both planes**: the engine needs the transform and the admin needs the
+widget. Listing it once in `aphex.client.ts`, which `aphex.config.ts` reads, gives both. An
+app that lists plugins in both files and leaves it out of one gets either a `color` field
+the engine can't expand or an expanded field with no picker; in dev, Aphex warns about it.
 
 ## Two ways to store a color
 
@@ -116,11 +118,11 @@ is told about your plugins. Pass your plugin registry as the third argument:
 
 ```jsonc
 // package.json
-"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts"
+"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts"
 ```
 
-The `aphex()` Vite plugin does this automatically in dev (it passes `src/lib/plugins.ts`
-by default; override with the `typegen.plugins` option). Without the plugins argument,
+The `aphex()` Vite plugin does this automatically in dev (it passes `src/lib/aphex.client.ts`,
+or `src/lib/plugins.ts` when an app has one; override with the `typegen.plugins` option). Without the plugins argument,
 `type: 'color'` fields generate as `unknown`.
 
 ## How `type: 'color'` works
@@ -142,7 +144,7 @@ Aphex's "documents are portable" guarantee.
 
 | Import                     | From                                   | What                                   |
 | -------------------------- | -------------------------------------- | -------------------------------------- |
-| `colorPickerPlugin()`      | `@aphexcms/plugin-color-picker`        | The plugin (register in `plugins.ts`)  |
+| `colorPickerPlugin()`      | `@aphexcms/plugin-color-picker`        | The plugin (list in `aphex.client.ts`) |
 | `ColorPicker`              | `@aphexcms/plugin-color-picker`        | The standalone picker Svelte component |
 | `color()`                  | `@aphexcms/plugin-color-picker/schema` | Rich-color field builder               |
 | `ColorValue`, `ColorField` | `@aphexcms/plugin-color-picker/schema` | Types                                  |

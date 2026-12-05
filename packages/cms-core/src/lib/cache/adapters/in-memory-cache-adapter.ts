@@ -68,6 +68,18 @@ export class InMemoryCacheAdapter implements CacheAdapter {
 		this.store.clear();
 	}
 
+	async increment(key: string, ttl: number): Promise<number> {
+		const current = await this.get<number>(key);
+		if (current === null) {
+			await this.set(key, 1, ttl);
+			return 1;
+		}
+		// Keep the expiry the first hit set: a window doesn't stretch with each request.
+		const entry = this.store.get(key)!;
+		entry.value = current + 1;
+		return current + 1;
+	}
+
 	async isHealthy(): Promise<boolean> {
 		return true;
 	}

@@ -1,5 +1,5 @@
 import type { PageServerLoad } from './$types';
-import { systemContext } from '@aphexcms/cms-core/local-api/auth-helpers';
+import { siteContext } from '@aphexcms/cms-core/server';
 
 // Reading your content: the Local API.
 // ------------------------------------
@@ -8,13 +8,12 @@ import { systemContext } from '@aphexcms/cms-core/local-api/auth-helpers';
 // `page` documents (defined in src/lib/schemaTypes/page.ts) and hand them to the
 // component below. Query your own collections the same way once you add them.
 export const load: PageServerLoad = async ({ locals }) => {
-	// The starter is single-tenant, so content lives under the first (only) org.
-	// `systemContext` builds a full-access server context; `perspective: 'published'`
-	// returns only published content (drop it to include drafts).
-	const [org] = await locals.aphexCMS.databaseAdapter.findAllOrganizations();
-	if (!org) return { pages: [] };
-
-	const context = { ...systemContext(org.id), perspective: 'published' as const };
+	// `siteContext` picks the organization the site shows: the oldest, the one it was
+	// set up with (or the tenant, if you add tenants later). Its context reads published
+	// content, or drafts during a preview. Before the first sign-up there is none.
+	const site = await siteContext(locals).catch(() => null);
+	if (!site) return { pages: [] };
+	const { organization: org, context } = site;
 
 	// `public: true` strips organizationId/createdBy/updatedBy/publishedHash
 	// from each document's `_meta` before it leaves this call. Whatever this

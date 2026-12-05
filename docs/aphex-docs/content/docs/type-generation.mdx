@@ -24,7 +24,7 @@ If you omit the arguments, the CLI prompts you interactively. Most projects wire
 ```json title="package.json"
 {
 	"scripts": {
-		"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts"
+		"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts"
 	}
 }
 ```
@@ -53,12 +53,22 @@ type-check even though it exists at runtime.
 Pass your plugin registry and they're included:
 
 ```bash
-aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts
+aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts
 ```
 
-The file must export a `plugins` array and be **client-safe** — it is imported to read the
-plugin definitions, so anything with a server-only import at module scope will fail here.
-That's why the templates keep `src/lib/plugins.ts` separate from `aphex.config.ts`.
+The file must export a `plugins` array, or a client config with one (`aphexClient` in
+`aphex.client.ts`), and be **client-safe**: it is bundled to read the plugin definitions, so a
+server-only import at module scope fails here. That's why plugins are listed in
+`aphex.client.ts`, not in `aphex.config.ts`. In dev, the `aphex()` Vite plugin finds the file
+itself: `src/lib/plugins.ts` when there is one, else `src/lib/aphex.client.ts`.
+
+<Callout type="warn" title="Import aliases">
+	Type generation runs outside Vite, so it only knows two import shortcuts: `$lib` (mapped to
+	`src/lib`) and Kit 3's `#lib` (from `package.json` `imports`). A shortcut of your own from
+	`kit.alias` in `svelte.config.js`, such as `$components`, or a `src/lib` moved with
+	`kit.files.lib`, stops it with an error naming the import it couldn't follow. In the plugins file
+	and what it imports, use `$lib`, `#lib` or a relative path.
+</Callout>
 
 <Callout type="info">
 	Both templates already wire the third argument. If you're upgrading a project scaffolded before
@@ -219,7 +229,7 @@ import { authToContext } from '@aphexcms/cms-core/server';
 
 export const GET = async ({ locals }) => {
 	const api = locals.aphexCMS.localAPI;
-	const context = authToContext(locals.auth);
+	const context = authToContext(locals.aphexAuth);
 
 	// api.collections.page is typed as CollectionAPI<Page>
 	const result = await api.collections.page.find(context, {
@@ -255,7 +265,7 @@ import { authToContext } from '@aphexcms/cms-core/server';
 
 export const GET = async ({ params, locals }) => {
 	const api = locals.aphexCMS.localAPI;
-	const context = authToContext(locals.auth);
+	const context = authToContext(locals.aphexAuth);
 
 	// depth: 1 resolves the refs into full docs
 	const menu = (await api.collections.menu.get(context, {
@@ -270,7 +280,9 @@ export const GET = async ({ params, locals }) => {
 
 <Callout type="info">
 	At depth=1, only the outer document's references are resolved. Refs inside the resolved targets
-	stay raw. That's why `MenuResolved.items` is `MenuItem[]` (not `MenuItemResolved[]`).
+	stay raw. That's why `MenuResolved.items` is `MenuItem[]` (not `MenuItemResolved[]`). A target is
+	read as the caller, so one the caller can't read, or a missing one, stays `{ _type: 'reference',
+	_ref }`: the `*Resolved` types describe the readable case.
 </Callout>
 
 ## Block content types

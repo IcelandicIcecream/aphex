@@ -29,7 +29,7 @@ Then hand it to `createCMSConfig()`:
 import { createCMSConfig } from '@aphexcms/cms-core/server';
 
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient, // schemas and plugins, from src/lib/aphex.client.ts
 	database: db
 	// …
 });

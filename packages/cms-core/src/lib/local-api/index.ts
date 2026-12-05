@@ -10,7 +10,12 @@ import { VersionService } from '../services/version-service';
 import { ReferencesService } from '../services/references-service';
 import type { FindOptions } from '../types/filters';
 import type { SchemaType } from '../types/schemas';
-import { CollectionAPI } from './collection-api';
+import { CollectionAPI, type AssetUrlFiller, type CallerDocumentReader } from './collection-api';
+import { collectAssetRefs, injectAssetData } from '../preview/assets';
+import { resolveAssetRefs } from '../services/asset-urls';
+import { resolveImageConfig, type ImageConfig } from '../images/variants';
+import { createDocumentHookReader } from './hook-reader';
+import { createDocumentLimitGuard, type DocumentLimitGuard } from './limits';
 
 /**
  * CollectionAPI methods that compute synchronously and don't touch the DB.
@@ -97,6 +102,10 @@ export class LocalAPI {
 		// Initialize permission checker
 		this.permissions = new PermissionChecker(config, this.schemas);
 
+		this.limitGuard = config.documentLimits
+			? createDocumentLimitGuard(config.documentLimits)
+			: undefined;
+
 		// Initialize collection APIs for all document types
 		this.initializeCollections();
 	}
@@ -119,7 +128,11 @@ export class LocalAPI {
 					this.hierarchyService,
 					this.versionService,
 					this.referencesService,
-					this.config.schemaTypes
+					this.config.schemaTypes,
+					this.hookReader,
+					this.limitGuard,
+					this.readReferences,
+					this.fillAssetUrls
 				),
 				{
 					get: (target, prop) => {
@@ -147,7 +160,11 @@ export class LocalAPI {
 									this.hierarchyService,
 									this.versionService,
 									new ReferencesService(adapter),
-									this.config.schemaTypes
+									this.config.schemaTypes,
+									this.hookReader,
+									this.limitGuard,
+									this.readReferences,
+									this.fillAssetUrls
 								);
 
 								// Call the method on the new instance
@@ -164,6 +181,59 @@ export class LocalAPI {
 				collectionAPI;
 		}
 	}
+
+	/** `config.documentLimits`, checked before every create. Set in the constructor. */
+	private limitGuard: DocumentLimitGuard | undefined;
+
+	/**
+	 * `config.documentLimits` for a create made for someone outside the
+	 * organization, such as a visitor's form submission, which is written as the
+	 * system and so isn't limited by itself. Throws `DocumentLimitError` at the limit.
+	 */
+	async checkDocumentLimit(organizationId: string, type: string): Promise<void> {
+		await this.limitGuard?.({ organizationId }, type, this.systemAdapter ?? this.userAdapter);
+	}
+
+	/** Hooks read through the collections, so a hook sees what its writer may see, and nothing else. */
+	private hookReader = (context: LocalAPIContext) =>
+		createDocumentHookReader((name) => this.getCollection(name), context);
+
+	/**
+	 * `depth` reads each referenced document through its own collection, as the
+	 * caller, so a reference never reaches what a direct read couldn't.
+	 */
+	private readReferences: CallerDocumentReader = (context, ids, options) =>
+		this.findDocumentsByIds<Record<string, unknown>>(context, ids, options);
+
+	/** `config.images`, resolved once, for the srcsets `fillAssetUrls` builds. */
+	private imageConfig: ImageConfig | null | undefined;
+
+	/**
+	 * `depth` 1 or more gives every image and file in the result its URL, srcset,
+	 * dimensions and alt, looked up in one batch. Works on copies, since a cached
+	 * read hands back the cache's own objects. With `includeChildOrganizations`, a
+	 * child organization's document can hold that organization's assets, so those
+	 * are looked up there too.
+	 */
+	private fillAssetUrls: AssetUrlFiller = async (context, docs, options) => {
+		const refs = new Set<string>();
+		for (const doc of docs) collectAssetRefs(doc, refs);
+		if (refs.size === 0) return docs;
+		const organizationIds = options.includeChildOrganizations
+			? await this.hierarchyService.getOrgIdsWithChildren(context.organizationId)
+			: [context.organizationId];
+		if (this.imageConfig === undefined) this.imageConfig = resolveImageConfig(this.config.images);
+		const resolved = await resolveAssetRefs(
+			this.getAdapter(context),
+			organizationIds,
+			refs,
+			this.imageConfig
+		);
+		if (resolved.size === 0) return docs;
+		const copies = structuredClone(docs);
+		for (const doc of copies) injectAssetData(doc, resolved);
+		return copies;
+	};
 
 	/**
 	 * Get the appropriate database adapter based on context
@@ -226,11 +296,13 @@ export class LocalAPI {
 		const findOptions: Partial<FindOptions<unknown>> = { ...options };
 
 		// Resolve org IDs via hierarchy service to avoid withOrgContext transaction.
-		// Child organizations are opt-in (`includeChildOrganizations`, `@default false`).
+		// Child organizations are included unless the caller passes `false`, as in
+		// `CollectionAPI.findByID`: lists are opt-in, a lookup by id is not.
 		if (this.hierarchyService && !findOptions.filterOrganizationIds) {
-			findOptions.filterOrganizationIds = options?.includeChildOrganizations
-				? await this.hierarchyService.getOrgIdsWithChildren(context.organizationId)
-				: [context.organizationId];
+			findOptions.filterOrganizationIds =
+				(options?.includeChildOrganizations ?? true)
+					? await this.hierarchyService.getOrgIdsWithChildren(context.organizationId)
+					: [context.organizationId];
 		}
 
 		const rawDoc = await adapter.findByDocIdAdvanced(context.organizationId, id, findOptions);
@@ -373,9 +445,13 @@ export {
 	CollectionAPI,
 	SingletonOperationError,
 	DocumentValidationError,
+	PublishValidationError,
+	ReferencedDocumentError,
+	UnpublishedReferencesError,
 	type DocumentResult,
 	type SingletonCollection
 } from './collection-api';
 export { PermissionChecker, PermissionError } from './permissions';
+export { DocumentLimitError, StorageLimitError, MemberLimitError, isLimitError } from './limits';
 export type { LocalAPIContext, CreateOptions, UpdateOptions } from './types';
 export { authToContext, requireAuth, systemContext } from './auth-helpers';

@@ -9,7 +9,7 @@
 	 * optional SEO fields stay optional in practice.
 	 *
 	 * The `seo` object comes from `@aphexcms/plugin-seo`, injected into the
-	 * page/post/category schemas by `plugins.ts`.
+	 * page/post/category schemas by `aphex.client.ts`.
 	 */
 	import { page as pageStore } from '$app/state';
 	import { control } from '$lib/utils/stega';

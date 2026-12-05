@@ -4,16 +4,17 @@ import { env } from '$env/dynamic/private';
 import { dev } from '$app/environment';
 import { createOpenAIAdapter } from '@aphexcms/ai-openai';
 import { createCMSConfig } from '@aphexcms/cms-core/server';
-import { schemaTypes } from './src/lib/schemaTypes/index.js';
-// Single plugin entrypoint. Declared once in a client-safe file (the admin imports
-// the same array for component parts); the server ingests its schema/route parts here.
-import { plugins } from './src/lib/plugins.js';
+// Schemas and plugins are listed once, in the client config: the admin needs them in
+// the browser, and the server reads them from there.
+import { aphexClient } from './src/lib/aphex.client';
 import { authProvider } from './src/lib/server/auth';
 import { db } from './src/lib/server/db';
 import { email } from './src/lib/server/email';
-import { registerInvitationEmailHook } from './src/lib/server/email/invitation-hook';
 import { storageAdapter } from './src/lib/server/storage';
 import { cacheAdapter } from './src/lib/server/cache';
+import { siteInstructions } from './src/lib/agent/instructions';
+import { siteGuides } from './src/lib/agent/guides';
+import { sitePrompts } from './src/lib/agent/prompts';
 
 /**
  * 👀 Preview perspective — the one knob to flip while developing. Change the return:
@@ -53,8 +54,7 @@ if (!dev && !isTruthy(env.APHEX_EMBEDDED_WORKER) && !env.APHEX_WORKER_SECRET) {
 }
 
 export default createCMSConfig({
-	schemaTypes,
-	plugins,
+	client: aphexClient,
 
 	// Provide the shared database and storage adapter instances directly.
 	// These are created once in their respective /lib/server/.. files.
@@ -73,7 +73,7 @@ export default createCMSConfig({
 
 	auth: {
 		provider: authProvider,
-		loginUrl: '/login' // Redirect here when unauthenticated
+		loginUrl: '/admin/login' // Redirect here when unauthenticated
 	},
 
 	security: {
@@ -137,15 +137,14 @@ export default createCMSConfig({
 	// filesystem one can't), so it's safe to leave on.
 	upload: { direct: true, maxFileSize: 200 * 1024 * 1024 },
 
+	// What an AI connected at /mcp (Claude, ChatGPT, Cursor) is told about this site,
+	// the guides it reads for bigger jobs, and the ready-made requests it offers. Edit
+	// them in src/lib/agent/ when you change the schema.
+	mcp: { instructions: siteInstructions, guides: siteGuides, prompts: sitePrompts },
+
 	customization: {
 		branding: {
 			title: 'Aphex'
 		}
-	},
-
-	// Wrap built-in handlers with side effects (e.g. send the invitation
-	// email after the invite is created). Runs BEFORE built-in routes mount.
-	api: (app) => {
-		registerInvitationEmailHook(app);
 	}
 });

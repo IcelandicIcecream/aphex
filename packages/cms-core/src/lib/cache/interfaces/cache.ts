@@ -16,6 +16,14 @@ export interface CacheAdapter {
 	/** Flush the entire cache. */
 	flush(): Promise<void>;
 
+	/**
+	 * Count one hit on `key` and return the count so far, atomically. The key expires
+	 * `ttl` seconds after its first hit. Rate limits use it, so that behind several
+	 * instances they count together; a cache without it leaves each instance counting
+	 * on its own.
+	 */
+	increment?(key: string, ttl: number): Promise<number>;
+
 	/** Optional lifecycle methods. */
 	connect?(): Promise<void>;
 	disconnect?(): Promise<void>;

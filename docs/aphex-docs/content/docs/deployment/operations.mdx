@@ -196,6 +196,26 @@ single password-reset request throttles everyone. Only name a header your proxy
 overwrites: on a directly-reachable app it is client-supplied, and trusting it lets a
 caller pick their own IP and skip rate limiting entirely.
 
+Core's own limits (the per-caller API and MCP limits, and password reset requests) use
+the address SvelteKit gives the request instead. With `adapter-node`, which the
+templates use, set `ADDRESS_HEADER` (and `XFF_DEPTH` for `x-forwarded-for`), with the
+same rule: only a header your proxy overwrites.
+
+```bash
+ADDRESS_HEADER=cf-connecting-ip           # behind Cloudflare
+ADDRESS_HEADER=x-forwarded-for            # one proxy in front
+XFF_DEPTH=1
+```
+
+## Running more than one instance
+
+Two or more containers behind a load balancer need one shared cache, or each keeps its own:
+
+- **The published-read cache:** a publish handled by one instance clears only that one's copy, and the others serve the old content until their entries expire.
+- **Rate limits:** each instance counts on its own, so behind three instances a limit of 2 a minute is really 6.
+
+Run a Redis and point every instance at it with [`@aphexcms/redis-adapter`](/configuration#redis). Everything else is already shared: sessions and content live in the database, uploads in your storage bucket (use [S3-compatible storage](/storage), not local disk), and [background jobs](#background-jobs) take leases, so any number of runners is safe.
+
 ## Backups
 
 Three things, and only the first is obvious:

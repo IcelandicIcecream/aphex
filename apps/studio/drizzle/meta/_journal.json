@@ -71,6 +71,20 @@
 			"when": 1788519141319,
 			"tag": "0009_lonely_timeslip",
 			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1794757300025,
+			"tag": "0010_oauth",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1796475957876,
+			"tag": "0011_oauth_1_7",
+			"breakpoints": true
 		}
 	]
 }

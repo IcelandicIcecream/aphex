@@ -1,0 +1,10 @@
+node_modules
+.svelte-kit
+build
+.aphex
+uploads
+.env
+.env.*
+!.env.example
+.git
+.DS_Store

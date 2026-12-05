@@ -48,12 +48,12 @@ Adapters are constructed by your app and handed to the config — the engine nev
 
 ```ts title="aphex.config.ts"
 import { createCMSConfig } from '@aphexcms/cms-core/server';
-import { schemaTypes } from '$lib/schemaTypes/index.js';
+import { aphexClient } from './src/lib/aphex.client';
 import { db } from '$lib/server/db/index.js';
 import { authProvider } from '$lib/server/auth/index.js';
 
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient, // schemas and plugins, from src/lib/aphex.client.ts
 	database: db,
 	auth: { provider: authProvider, loginUrl: '/login' }
 });
@@ -109,7 +109,7 @@ The root barrel is deliberately Svelte-free — anything that pulls in Svelte li
 The package ships an `aphex` binary for the two things that need to happen outside a request:
 
 ```bash
-aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts
+aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts
 aphex migrate
 ```
 

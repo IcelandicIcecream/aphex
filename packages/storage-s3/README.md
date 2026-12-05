@@ -31,7 +31,7 @@ export const storageAdapter = s3Storage({
 import { storageAdapter } from './src/lib/server/storage';
 
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient, // schemas and plugins, from src/lib/aphex.client.ts
 	database: db,
 	storage: storageAdapter
 });

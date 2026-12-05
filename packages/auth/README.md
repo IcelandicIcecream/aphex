@@ -9,7 +9,7 @@ Aphex is auth-agnostic — `cms-core` defines an `AuthProvider` port and doesn't
 ## Install
 
 ```bash
-pnpm add @aphexcms/auth better-auth @better-auth/api-key
+pnpm add @aphexcms/auth
 ```
 
 ## Quick start
@@ -39,7 +39,7 @@ export const {
 
 ```ts title="aphex.config.ts"
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient, // schemas and plugins, from src/lib/aphex.client.ts
 	database: db,
 	auth: { provider: authProvider, loginUrl: '/login' }
 });

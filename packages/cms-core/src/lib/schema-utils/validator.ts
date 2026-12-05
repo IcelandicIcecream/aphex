@@ -1,5 +1,8 @@
 import type { SchemaType, Field } from '../types/schemas';
+import { initialValueProblems } from '../utils/item-initial-value';
 import { cmsLogger } from '../utils/logger';
+import { unknownFieldsets } from './fieldsets';
+import { expandObjectTypeFields } from './object-type-fields';
 
 // Reserved field names that conflict with system properties
 const RESERVED_FIELD_NAMES = [
@@ -48,7 +51,10 @@ export const VALID_FIELD_TYPES: string[] = [...PRIMITIVE_FIELD_TYPES, 'array', '
 /**
  * Validate all schema references to ensure they exist
  */
-export function validateSchemaReferences(schemas: SchemaType[]): void {
+export function validateSchemaReferences(input: SchemaType[]): void {
+	// As the engine uses them: a field typed with an object type, expanded. Already
+	// expanded schemas (the usual case, after the plugin pipeline) come back the same.
+	const schemas = expandObjectTypeFields(input);
 	const schemaNames = new Set(schemas.map((schema) => schema.name));
 	const errors: string[] = [];
 
@@ -69,7 +75,15 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 	const primitiveTypes = PRIMITIVE_FIELD_TYPES;
 	const validFieldTypes = VALID_FIELD_TYPES;
 
-	function validateField(field: Field, parentSchema: string): void {
+	// Object types by name, for a field typed with one that couldn't be expanded.
+	const objectTypeNames = new Set(schemas.filter((s) => s.type === 'object').map((s) => s.name));
+
+	/**
+	 * `ownField`: one of a document's own fields. Only those can clash with the
+	 * document's system properties (`id`, `type`, `status`, …); inside an object, or in
+	 * an object type, a field called `type` or `status` is just data.
+	 */
+	function validateField(field: Field, parentSchema: string, ownField = false): void {
 		// Check that field has a valid type (cast to any to access name property)
 		if (!(field as any).type) {
 			errors.push(
@@ -78,14 +92,19 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 			return; // Skip further validation if type is missing
 		}
 
-		if (!validFieldTypes.includes(field.type)) {
+		if (objectTypeNames.has(field.type)) {
+			// Every other field typed with an object type was expanded before this check.
+			errors.push(
+				`Schema "${parentSchema}" field "${field.name}" is typed "${field.type}", inside "${field.type}" itself. An object type can't contain itself directly: use an array of "${field.type}" for nesting.`
+			);
+		} else if (!validFieldTypes.includes(field.type)) {
 			errors.push(
 				`Schema "${parentSchema}" field "${field.name}" has invalid type "${field.type}". Valid types: ${validFieldTypes.join(', ')}`
 			);
 		}
 
 		// Check for reserved field names
-		if (isReservedFieldName(field.name)) {
+		if (ownField && isReservedFieldName(field.name)) {
 			errors.push(
 				`Schema "${parentSchema}" uses reserved field name "${field.name}". Reserved names: ${RESERVED_FIELD_NAMES.join(', ')}`
 			);
@@ -138,11 +157,24 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 			}
 		}
 
-		// Check object field references (if they reference external types)
-		if (field.type === 'object' && typeof field.fields === 'string') {
-			if (!schemaNames.has(field.fields)) {
+		// An inherited value is shown in one control and cleared back with one click:
+		// containers hold many values, so each of their fields declares its own.
+		if (
+			(field as { inherits?: unknown }).inherits &&
+			(field.type === 'object' || field.type === 'array')
+		) {
+			errors.push(
+				`Schema "${parentSchema}" field "${field.name}" declares \`inherits\` on an ${field.type}. Declare it on the fields inside instead.`
+			);
+		}
+
+		// Tags are chips of text: anything else in the array can't be typed into one.
+		if (field.type === 'array' && field.options?.layout === 'tags') {
+			const strings =
+				field.of?.length === 1 && field.of[0]?.type === 'string' && !field.of[0].fields;
+			if (!strings) {
 				errors.push(
-					`Schema "${parentSchema}" field "${field.name}" references unknown object type "${field.fields}"`
+					`Schema "${parentSchema}" field "${field.name}" uses layout "tags", which needs \`of: [{ type: 'string' }]\` and nothing else`
 				);
 			}
 		}
@@ -160,14 +192,40 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 
 		// Recursively check nested fields -- cast type later or something. cba
 		if ('fields' in field && Array.isArray(field.fields)) {
+			const fieldsets = 'fieldsets' in field ? field.fieldsets : undefined;
+			for (const name of unknownFieldsets(field.fields, fieldsets)) {
+				errors.push(
+					`Schema "${parentSchema}" object field "${field.name}" has a field in unknown fieldset "${name}". Declare it in that object's fieldsets.`
+				);
+			}
 			for (const nestedField of field.fields) {
 				validateField(nestedField, parentSchema);
+			}
+		}
+
+		// An array's inline item types can lay their fields out in fieldsets too.
+		if (field.type === 'array' && 'of' in field && Array.isArray(field.of)) {
+			for (const item of field.of) {
+				if (!item.fields) continue;
+				for (const problem of initialValueProblems(item)) {
+					errors.push(
+						`Schema "${parentSchema}" array field "${field.name}" item "${item.name ?? item.type}" has an initialValue that ${problem}`
+					);
+				}
+				for (const name of unknownFieldsets(item.fields, item.fieldsets)) {
+					errors.push(
+						`Schema "${parentSchema}" array field "${field.name}" item "${item.name ?? item.type}" has a field in unknown fieldset "${name}". Declare it in that item's fieldsets.`
+					);
+				}
 			}
 		}
 	}
 
 	// Validate each schema
 	for (const schema of schemas) {
+		for (const problem of initialValueProblems(schema)) {
+			errors.push(`Schema "${schema.name}" has an initialValue that ${problem}`);
+		}
 		// Validate schema type
 		if (schema.type !== 'document' && schema.type !== 'object') {
 			errors.push(
@@ -177,7 +235,15 @@ export function validateSchemaReferences(schemas: SchemaType[]): void {
 
 		if (schema.fields) {
 			for (const field of schema.fields) {
-				validateField(field, schema.name);
+				validateField(field, schema.name, schema.type === 'document');
+			}
+		}
+
+		if (schema.fields) {
+			for (const name of unknownFieldsets(schema.fields, schema.fieldsets)) {
+				errors.push(
+					`Schema "${schema.name}" has a field in unknown fieldset "${name}". Declare it in schema.fieldsets.`
+				);
 			}
 		}
 

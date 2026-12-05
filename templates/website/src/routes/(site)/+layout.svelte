@@ -64,6 +64,7 @@
 	<!-- Page-level titles override this; it's the fallback for anything that
 	     doesn't set its own. -->
 	<title>{siteName}</title>
+	<link rel="alternate" type="application/rss+xml" title="{siteName} posts" href="/posts/rss.xml" />
 	{#if settings?.description}
 		<meta name="description" content={settings.description} />
 	{/if}

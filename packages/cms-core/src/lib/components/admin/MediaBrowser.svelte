@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { formatDate as formatDay } from '../../utils/dates';
 	import { Button } from '@aphexcms/ui/shadcn/button';
 	import { Input } from '@aphexcms/ui/shadcn/input';
 	import { Label } from '@aphexcms/ui/shadcn/label';
@@ -1396,8 +1398,7 @@
 	// Format date
 	function formatDate(date: Date | string | null): string {
 		if (!date) return '';
-		const d = new Date(date);
-		return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+		return formatDay(date, { day: '2-digit', month: '2-digit', year: 'numeric' });
 	}
 
 	/**
@@ -1736,14 +1737,20 @@
 	// it, so it showed whatever had been loaded at mount.
 	let wasActive = $state<boolean | undefined>(undefined);
 
-	// Load once on mount, and again whenever the org actually changes.
+	// Load once on mount, and again whenever the org actually changes. Only while
+	// shown: the admin mounts its Media tab hidden every time it's built (coming back
+	// from Settings or Activity rebuilds it), and loading 30 assets and their reference
+	// counts for a tab nobody opened cost every one of those visits two requests. A
+	// hidden browser loads on first activation instead (the effect below). `untrack`:
+	// becoming active is that effect's job, not a reason to rerun this one.
 	$effect(() => {
 		const orgId = page.url.searchParams.get('orgId');
+		const shown = untrack(() => active);
 
 		if (!hasLoaded) {
 			hasLoaded = true;
 			currentOrgId = orgId;
-			fetchAssets(1);
+			if (shown) fetchAssets(1);
 			return;
 		}
 
@@ -1760,7 +1767,7 @@
 		currentOrgId = orgId;
 		selectedAsset = null;
 		currentPage = 1;
-		fetchAssets(1);
+		if (shown) fetchAssets(1);
 	});
 
 	// Refetch every time the tab becomes active.

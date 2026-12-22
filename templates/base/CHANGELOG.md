@@ -18,6 +18,14 @@ tag matching the version you started from to see the exact changes.
 
 ## Unreleased
 
+- **The public site reads through core's `siteContext`.** `src/routes/(site)/+layout.server.ts`,
+  `+page.server.ts` and `[slug]/+page.server.ts` took `findAllOrganizations()[0]`, which is
+  whichever organization the database returns first. `siteContext(locals)` picks the oldest
+  (the one the site was set up with), follows a tenant if you add tenants, and reads drafts
+  during a preview. Port the three loads if you kept the old ones.
+- **`allowOrganizationCreation: false`**, commented out in `aphex.config.ts`: uncomment it for
+  a one-site app, and no one can create a second organization.
+
 - **The Members settings page now lives in `@aphexcms/cms-core`** (requires
   `@aphexcms/cms-core` ≥ 11.3.0). `src/routes/(protected)/admin/settings/members/+page.svelte`
   shrinks from ~550 lines to a one-line mount of `MembersSettings` from

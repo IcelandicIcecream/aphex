@@ -1,5 +1,5 @@
 // Asset interface for asset operations
-import type { Asset, AssetMetadata } from '../../types/index';
+import type { Asset, AssetMetadata, FocalPoint } from '../../types/index';
 import type { Where, FindOptions, FindResult } from '../../types/filters';
 
 /**
@@ -106,6 +106,7 @@ export interface CreateAssetData {
 	description?: string;
 	alt?: string;
 	creditLine?: string;
+	focalPoint?: FocalPoint;
 	createdBy?: string; // User ID (optional for backward compatibility)
 }
 
@@ -145,6 +146,7 @@ export interface UpdateAssetData {
 	description?: string | null;
 	alt?: string | null;
 	creditLine?: string | null;
+	focalPoint?: FocalPoint | null;
 	/**
 	 * Replaces the whole metadata object — adapters write it as one JSON column,
 	 * so there is no partial update. Callers must merge onto the current value

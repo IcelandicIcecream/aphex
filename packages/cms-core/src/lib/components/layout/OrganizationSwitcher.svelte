@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { organizations } from '../../api/index';
 	import { invalidateAll, goto } from '$app/navigation';
+	import { navigate } from '../../utils/navigate';
 	import { page } from '$app/state';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import {
@@ -46,7 +47,7 @@
 		if (activeOrganization && !page.url.searchParams.has('orgId')) {
 			const params = new SvelteURLSearchParams(page.url.searchParams);
 			params.set('orgId', activeOrganization.id);
-			goto(`${page.url.pathname}?${params.toString()}`, { replaceState: true });
+			navigate(`${page.url.pathname}?${params.toString()}`, { replace: true });
 		}
 	});
 
@@ -69,7 +70,7 @@
 				params.set('docType', currentDocType);
 			}
 
-			await goto(`${page.url.pathname}?${params.toString()}`, { replaceState: false });
+			await navigate(`${page.url.pathname}?${params.toString()}`);
 
 			// Invalidate all data to refetch with new organization context
 			await invalidateAll();

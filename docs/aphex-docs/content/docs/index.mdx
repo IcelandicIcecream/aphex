@@ -1,42 +1,41 @@
 ---
 title: Introduction
-description: Aphex CMS — a Sanity-inspired content management system that runs inside your SvelteKit app.
+description: Aphex is a CMS that lives inside your SvelteKit app, with schemas in TypeScript and content in your own database.
 icon: Sparkles
 ---
 
-Aphex is a CMS built with SvelteKit and Svelte 5, taking its schema-driven approach from Sanity. It runs **inside your SvelteKit app** rather than beside it: the same app that serves your site serves the admin, so content is read through a typed function call instead of a network hop, and live preview is a component render rather than an integration.
+Aphex is a CMS for SvelteKit. It runs inside your app: the same app serves your site and the admin at `/admin`, your `load` functions read content with a typed function call, and live preview renders your own components. Schemas are TypeScript, in the style of Sanity's. Content lives in your own database.
 
-The architecture is ports-and-adapters, so the database is a choice rather than an assumption. Two adapters are meant for real use: **PostgreSQL** (Drizzle ORM) and **SQLite/libsql** (local `file:` databases and Turso). They are peers, not tiers — both run the same cross-dialect conformance suite, and SQLite is not a reduced version of the product.
+It's for SvelteKit developers who want Sanity's editing experience without a hosted backend, or Payload's approach without React.
 
-A third, **PGlite** (embedded Postgres, no server), exists for **automated tests**: it gives the test suite Postgres semantics — row-level security included — with nothing to install. It is not recommended for development or production; its on-disk storage has proven prone to corruption. Develop against the database you deploy on.
+**Databases.** Use PostgreSQL or SQLite (a local file, or Turso). Both pass the same conformance tests, so either is fine in production. Your schemas and code are the same on both; content doesn't move between them, so choose before you have real content. A third adapter, PGlite, is only for automated tests: its on-disk storage has corrupted data, so don't develop or deploy on it.
 
-The fastest way to try it is with the [`create-aphex`](https://www.npmjs.com/package/create-aphex) scaffolder:
+Start a new project:
 
 ```bash
 pnpm create aphex@latest
-# or: npm create aphex@latest
 ```
 
-Head to [Getting Started](/getting-started) for the full walkthrough.
+Or run `pnpm create aphex` inside an app you already have: see [Add to an existing app](/add-to-existing-app). [Getting Started](/getting-started) walks through a new project step by step, and [What's new in Aphex 2](/whats-new) covers what changed.
 
-## Key Features
+## Key features
 
-- **Schema-driven** — define your content model with TypeScript. Get a full admin UI, REST API, GraphQL API, and database schema automatically.
-- **Database-agnostic** — PostgreSQL (Drizzle ORM) and SQLite/libsql (local files and Turso) behind one `DatabaseAdapter` contract. Switching is a config change. PGlite is available too, but for tests rather than dev or production.
-- **SvelteKit-native** — runs as part of your SvelteKit app. No separate server to manage.
-- **Visual editing** — live preview with stega-encoded click-to-edit overlays, so an editor clicks the text on the page to edit the field behind it.
-- **Portable Text rich content** — a TipTap-backed block editor with custom block types, inline objects, marks, and annotations.
-- **Events & durable jobs** — an append-only event log, transactional outbox, and DB-backed queue with leases, backoff and dead-lettering; powers scheduled publishing and plugin event consumers.
-- **AI built in** — an in-admin assistant and a Streamable HTTP MCP server for clients like Claude Code, sharing one capability-filtered tool set.
-- **Draft / published workflow** — auto-save every couple of seconds, hash-based change detection, one-click publish.
-- **Version history** — every draft save and publish is captured. Editors can preview and restore any prior version.
-- **Singletons** — mark a schema as `singleton: true` to model global content (site nav, footer, settings) as a single auto-resolving row.
-- **Multi-tenancy** — organizations with PostgreSQL row-level security and a parent / child hierarchy.
-- **Capability-based access control** — edit built-in roles, define custom roles per organization, and gate schemas / fields by role or policy function.
-- **Authentication** — Better Auth integration with email + password, API keys, and email-verified sign-up.
-- **S3-compatible storage** — AWS S3, Cloudflare R2, MinIO, or local filesystem.
-- **Hono-powered HTTP layer** — register custom routes and middleware via the `api(app)` config hook.
-- **Email** — Resend or any SMTP provider via the Nodemailer adapter; Mailpit by default in dev.
+- **Schemas in TypeScript.** One definition gives you the admin, the typed Local API, a REST API and a GraphQL API.
+- **Your database.** PostgreSQL or SQLite behind one adapter contract. Switching is a config change.
+- **Inside your SvelteKit app.** One app, one deploy, no separate CMS server.
+- **Visual editing.** A live preview of your pages; an editor clicks text or an image on the page to edit the field behind it.
+- **Rich text.** Portable Text, edited with TipTap, with your own block types, inline objects, marks and annotations.
+- **Drafts and publishing.** Autosave, change detection, publishing now or on a schedule.
+- **Version history.** Every save and publish is kept; editors can preview and restore any version.
+- **AI.** An MCP server that Claude or ChatGPT connects to with a sign-in, working in drafts with the user's permissions, plus an assistant inside the admin.
+- **Singletons.** Mark a schema `singleton: true` for global content such as navigation, the footer or settings.
+- **Multi-tenancy.** Organizations with a parent and child hierarchy, features per plan, and row-level security on PostgreSQL.
+- **Access control.** Edit the built-in roles, add your own per organization, and limit schemas and fields by role or by a policy function.
+- **Authentication.** Email and password, Google, two-factor, and API keys, built on Better Auth.
+- **Storage.** Local files, AWS S3, Cloudflare R2 or MinIO.
+- **Events and jobs.** An append-only event log, a transactional outbox, and a job queue in the database with retries and dead-lettering. Scheduled publishing and plugins' event consumers run on it.
+- **HTTP routes of your own.** Add routes and middleware with the `api(app)` hook (Hono).
+- **Email.** Resend or any SMTP server; Mailpit in development.
 
 ## Architecture
 
@@ -50,6 +49,9 @@ Aphex follows a **hexagonal (ports & adapters)** architecture. The core engine (
 | `@aphexcms/storage-s3`         | S3-compatible storage (R2, AWS S3, MinIO)                        |
 | `@aphexcms/resend-adapter`     | Email via Resend                                                 |
 | `@aphexcms/nodemailer-adapter` | Email via Nodemailer / SMTP (includes a Mailpit shorthand)       |
+| `@aphexcms/auth`               | Sign-in, roles and API keys, built on Better Auth                |
+| `@aphexcms/redis-adapter`      | A cache and rate limits shared by every instance                 |
+| `@aphexcms/visual-editing`     | Live preview and click-to-edit for your site                     |
 | `@aphexcms/ui`                 | Shared shadcn-svelte component library                           |
 
 ## Next Steps

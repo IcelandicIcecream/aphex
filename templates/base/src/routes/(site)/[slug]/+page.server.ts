@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { systemContext } from '@aphexcms/cms-core/local-api/auth-helpers';
+import { siteContext } from '@aphexcms/cms-core/server';
 
 /**
  * One page, looked up by its slug — the route the `slug` field on the `page`
@@ -10,10 +10,9 @@ import { systemContext } from '@aphexcms/cms-core/local-api/auth-helpers';
  * filters directly.
  */
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const [org] = await locals.aphexCMS.databaseAdapter.findAllOrganizations();
-	if (!org) throw error(404, 'Not found');
-
-	const context = { ...systemContext(org.id), perspective: 'published' as const };
+	// The organization the site shows, and a context that reads its published content
+	// (or drafts, in a preview from the studio). No organization yet is a 404.
+	const { organization: org, context } = await siteContext(locals);
 
 	const { docs } = await locals.aphexCMS.localAPI.collections.page.find(context, {
 		where: { slug: { equals: params.slug } },

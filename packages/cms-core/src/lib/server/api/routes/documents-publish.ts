@@ -1,8 +1,12 @@
 import { Hono } from 'hono';
 import { authToContext } from '../../../local-api/auth-helpers';
 import { PermissionError } from '../../../local-api/permissions';
-import { RevisionConflictError } from '../../../db/interfaces/index';
-import { DocumentValidationError } from '../../../local-api/collection-api';
+import { isRevisionConflictError } from '../../../db/interfaces/index';
+import {
+	DocumentValidationError,
+	PublishValidationError,
+	UnpublishedReferencesError
+} from '../../../local-api/collection-api';
 import { cmsLogger } from '../../../utils/logger';
 import {
 	scheduleDocumentRequest,
@@ -208,7 +212,7 @@ export const documentsPublishRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 			if (error instanceof PermissionError) {
 				return c.json({ success: false, error: 'Forbidden', message: error.message }, 403);
 			}
-			if (error instanceof RevisionConflictError) {
+			if (isRevisionConflictError(error)) {
 				return c.json(
 					{
 						success: false,
@@ -231,6 +235,32 @@ export const documentsPublishRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 					400
 				);
 			}
+			// Something it references isn't live yet: publish that first. Not a server fault.
+			if (error instanceof UnpublishedReferencesError) {
+				return c.json(
+					{
+						success: false,
+						error: 'Unpublished references',
+						code: 'unpublished_references',
+						message: error.message,
+						unpublished: error.unpublished
+					},
+					409
+				);
+			}
+			if (error instanceof PublishValidationError) {
+				return c.json(
+					{
+						success: false,
+						error: 'Cannot publish: validation errors',
+						message: error.message,
+						issues: error.issues
+					},
+					400
+				);
+			}
+			// The same refusal from something that isn't the Local API (a plugin, an
+			// older adapter) still carries only a message.
 			if (error instanceof Error && error.message.includes('validation errors')) {
 				return c.json(
 					{
@@ -325,7 +355,7 @@ export const documentsPublishRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 			if (error instanceof PermissionError) {
 				return c.json({ success: false, error: 'Forbidden', message: error.message }, 403);
 			}
-			if (error instanceof RevisionConflictError) {
+			if (isRevisionConflictError(error)) {
 				return c.json(
 					{
 						success: false,

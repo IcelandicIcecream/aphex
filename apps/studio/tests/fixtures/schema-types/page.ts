@@ -164,7 +164,7 @@ export const page: SchemaType = {
 			],
 			options: { layout: 'tabs' }
 		}
-		// SEO is auto-injected by seoPlugin({ collections: [...] }) in plugins.ts.
+		// SEO is auto-injected by seoPlugin({ collections: [...] }) in aphex.client.ts.
 	]
 };
 

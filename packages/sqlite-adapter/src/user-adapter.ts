@@ -89,4 +89,21 @@ export class SQLiteUserProfileAdapter implements UserProfileAdapter {
 			})
 			.where(eq(this.tables.userProfiles.userId, userId));
 	}
+
+	/**
+	 * Block an account or lift the block (null)
+	 */
+	async setUserBlocked(userId: string, block: { reason: string | null } | null): Promise<boolean> {
+		const result = await this.db
+			.update(this.tables.userProfiles)
+			.set({
+				blockedAt: block ? new Date() : null,
+				blockedReason: block?.reason ?? null,
+				updatedAt: new Date()
+			})
+			.where(eq(this.tables.userProfiles.userId, userId))
+			.returning({ id: this.tables.userProfiles.userId });
+
+		return result.length > 0;
+	}
 }

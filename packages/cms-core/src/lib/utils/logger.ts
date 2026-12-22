@@ -1,3 +1,5 @@
+import { DEV } from 'esm-env';
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'none';
 
 export interface Logger {
@@ -9,8 +11,10 @@ export interface Logger {
 
 const LEVELS: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3, none: 4 };
 
-let currentLevel: LogLevel =
-	typeof process !== 'undefined' && process.env?.NODE_ENV === 'production' ? 'warn' : 'debug';
+// Debug while developing, warnings and errors in production. `esm-env` answers for
+// the browser too, which has no `process`: reading NODE_ENV alone left every
+// production admin logging at debug in the visitor's console.
+let currentLevel: LogLevel = DEV ? 'debug' : 'warn';
 
 export function setLogLevel(level: LogLevel) {
 	currentLevel = level;

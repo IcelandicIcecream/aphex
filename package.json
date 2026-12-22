@@ -56,7 +56,7 @@
 		"typescript-eslint": "^8.57.2"
 	},
 	"lint-staged": {
-		"*.{ts,svelte,js,json,css,md,html,yaml,yml}": "prettier --write"
+		"*.{ts,mts,svelte,js,mjs,cjs,json,css,md,mdx,html,yaml,yml}": "prettier --write"
 	},
 	"pnpm": {
 		"onlyBuiltDependencies": [],

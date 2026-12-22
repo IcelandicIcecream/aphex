@@ -49,6 +49,10 @@ jobs:
       # surfaced as noise in the next contributor's diff.
       - name: Lint & Type-check
         run: pnpm lint && pnpm check
+        # ESLint holds the whole repo's type information at once, and that passed
+        # Node's default heap (about 4 GB) when the plugins grew. The runner has 16 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
 
       - name: Build
         run: pnpm build
@@ -89,6 +93,10 @@ jobs:
           # a change that is only correct on one dialect.
           - suite: sqlite-adapter
             filter: '@aphexcms/sqlite-adapter'
+            database: ''
+          # The Anthropic adapter's wire mapping: no network, no database.
+          - suite: ai-anthropic
+            filter: '@aphexcms/ai-anthropic'
             database: ''
           # The integration suite: Local API, HTTP, GraphQL, access control,
           # caching, versioning, org hierarchy. Runs on the embedded drivers so
@@ -144,6 +152,52 @@ jobs:
           # (exit 137) rather than failing a test.
           APHEX_TEST_MAX_FORKS: '2'
         run: pnpm -F ${{ matrix.filter }} test
+
+  redis:
+    name: Tests (redis-adapter)
+    runs-on: ubuntu-latest
+    # Its own job so the Redis container runs only for the suite that needs it.
+    # The suite skips its Redis tests without REDIS_URL, so it can't pass by not running.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build packages
+        run: pnpm turbo build --filter=@aphexcms/redis-adapter...
+
+      - name: Test
+        env:
+          REDIS_URL: redis://localhost:6379
+        run: pnpm -F @aphexcms/redis-adapter test
 
   packaging:
     name: Packed packages & standalone templates

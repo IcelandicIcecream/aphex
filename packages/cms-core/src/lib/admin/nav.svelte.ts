@@ -13,7 +13,7 @@
  * remember the interactions. `patch()` remains for the rare bespoke case.
  */
 import { getContext, setContext } from 'svelte';
-import { goto } from '$app/navigation';
+import { navigate } from '../utils/navigate';
 import { page } from '$app/state';
 import { SvelteURLSearchParams } from 'svelte/reactivity';
 import type { AdminArea } from './types';
@@ -77,10 +77,7 @@ export function createAdminNav(basePath = '/admin'): AdminNav {
 			else params.set(key, value);
 		}
 		const query = params.toString();
-		await goto(`${basePath}${query ? `?${query}` : ''}`, {
-			replaceState: replace,
-			keepFocus: true
-		});
+		await navigate(`${basePath}${query ? `?${query}` : ''}`, { replace, keepPosition: true });
 	}
 
 	return {

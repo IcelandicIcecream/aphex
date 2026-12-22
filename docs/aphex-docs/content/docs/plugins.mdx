@@ -27,17 +27,26 @@ There are two ways to get one:
 	is `pnpm add` and editing files in your own `src/`.
 </Callout>
 
-## The one file you edit
+## The one place you list them
 
-Your project has a single plugin registry at **`src/lib/plugins.ts`**. It starts empty:
+Plugins are listed once, in **`src/lib/aphex.client.ts`**:
 
-```ts title="src/lib/plugins.ts"
-import type { CMSPlugin } from '@aphexcms/cms-core';
-
-export const plugins: CMSPlugin[] = [];
+```ts title="src/lib/aphex.client.ts"
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [],
+	adminAuthClient
+};
 ```
 
-Every plugin — installed or homegrown — goes in this array. Your project already wires it into both places that need it (the server engine via `aphex.config.ts`, and the admin UI), so **you never touch anything else**. Add to the array, restart, done.
+Every plugin, installed or your own, goes in that array. The admin reads it in the browser, and `aphex.config.ts` reads it on the server (`client: aphexClient`), so the engine and the admin always run the same plugins. Add to the array, restart, done.
+
+<Callout type="warn">
+	`aphex.client.ts` also loads in the browser, and so do the options you pass a plugin there. Never
+	put a key or password in them. A plugin's secrets go in its settings: per organization on its
+	settings page, or for the whole deployment in [`pluginSettings`](/configuration#pluginsettings) in
+	`aphex.config.ts`, read from the environment.
+</Callout>
 
 ---
 
@@ -83,11 +92,14 @@ yarn add @aphexcms/plugin-color-picker
 
 ### Register it
 
-```ts title="src/lib/plugins.ts"
-import type { CMSPlugin } from '@aphexcms/cms-core';
+```ts title="src/lib/aphex.client.ts"
 import { colorPickerPlugin } from '@aphexcms/plugin-color-picker';
 
-export const plugins: CMSPlugin[] = [colorPickerPlugin()];
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [colorPickerPlugin()],
+	adminAuthClient
+};
 ```
 
 </Step>
@@ -138,13 +150,16 @@ export const onPublishPlugin = definePlugin({
 
 <Step>
 
-### Add it to the registry
+### Add it to the list
 
-```ts title="src/lib/plugins.ts"
-import type { CMSPlugin } from '@aphexcms/cms-core';
-import { onPublishPlugin } from './plugins/on-publish';
+```ts title="src/lib/aphex.client.ts"
+import { onPublishPlugin } from '$lib/plugins/on-publish';
 
-export const plugins: CMSPlugin[] = [onPublishPlugin];
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [onPublishPlugin],
+	adminAuthClient
+};
 ```
 
 </Step>
@@ -162,8 +177,8 @@ Publish any document in the admin. Your handler runs. (Reactions run through the
 That's a real plugin. It didn't need a package, a build step, or `npm publish` — it lives in your app like any other module. When you understand this shape, the [recipes](#recipes) below are all variations on it.
 
 <Callout title="Where do local plugins go?">
-	Anywhere under `src/lib`. A `src/lib/plugins/` folder next to the `plugins.ts` file is a tidy
-	convention. For a one-liner you can even `definePlugin(...)` inline inside `plugins.ts`.
+	Anywhere under `src/lib`. A `src/lib/plugins/` folder is a tidy convention. For a one-liner you
+	can even `definePlugin(...)` inline in `aphex.client.ts`.
 </Callout>
 
 ---
@@ -198,7 +213,7 @@ The only concept worth internalizing: parts come in two kinds.
 | **Server parts** | schemas, API routes, settings, event consumers, job handlers, capabilities | on the server (DB, requests) |
 | **UI parts**     | field inputs, editor buttons, admin screens                                | in the browser (admin UI)    |
 
-Both live in the same `plugins` array — your project registers that array on both sides for you. There's just **one rule** that keeps it safe:
+Both live in the same `plugins` array, which the server and the admin both read. There's just **one rule** that keeps it safe:
 
 <Callout type="warn">
 	**A plugin never imports server-only modules.** No `$lib/server/*`, no `$env/dynamic/private`, no
@@ -207,7 +222,7 @@ Both live in the same `plugins` array — your project registers that array on b
 	it.
 </Callout>
 
-Why: the `plugins` array is imported by the browser too. If a plugin reached for a database driver or a secret, that code would try to ship to the browser — so SvelteKit **fails the build loudly**, not silently. Follow the rule and your plugin is browser-safe no matter how server-heavy its logic is, because the heavy stuff is handed in, never imported:
+Why: the `plugins` array is imported by the browser too. If a plugin reached for a database driver or `$env/*/private`, that code would try to ship to the browser, so SvelteKit **fails the build loudly**, not silently. A key written into the code or the options as a plain string gets past that check and ships to every visitor, so a plugin's keys always come from its settings. Follow the rule and your plugin is browser-safe no matter how server-heavy its logic is, because the heavy stuff is handed in, never imported:
 
 ```ts
 // ✅ handed in — safe
@@ -285,11 +300,21 @@ handler: async (c) => {
 }
 ```
 
+For a key the whole deployment shares, set it in `aphex.config.ts`, which only runs on the server. The plugin's server code gets it as a setting, and an organization's own saved value still wins:
+
+```ts title="aphex.config.ts"
+createCMSConfig({
+	client: aphexClient,
+	pluginSettings: { 'my-notify': { webhookUrl: env.NOTIFY_WEBHOOK_URL } }
+});
+```
+
 <Callout type="warn">
-	Secrets need an encryption key. Generate one and add it to your `.env`, or saving a secret fails
-	loudly (it never stores plaintext): `APHEX_SECRET_ENCRYPTION_KEY=$(openssl rand -base64 32)`.
-	Settings fields are a small set on purpose — `string`, `text`, `number`, `boolean`, and `secret`.
-	Anything richer belongs in a content type, not settings.
+	Secrets saved on the settings page need an encryption key. Generate one and add it to your `.env`,
+	or saving a secret fails loudly (it never stores plaintext):
+	`APHEX_SECRET_ENCRYPTION_KEY=$(openssl rand -base64 32)`. Settings fields are a small set on
+	purpose — `string`, `text`, `number`, `boolean`, and `secret`. Anything richer belongs in a
+	content type, not settings.
 </Callout>
 
 ### Add your own field input
@@ -375,6 +400,8 @@ An editor toolbar action. Your component gets a stable `DocumentActionProps` (th
 	✨ Generate
 </button>
 ```
+
+The toolbar wraps, but it fills up quickly. Keep it for the one or two actions people use most, and put the rest in the document's ⋯ menu with `placement: 'menu'`. The component reads `action.placement` (`'toolbar'` or `'menu'`) to draw a compact button or a full-width row. A menu action stays mounted while the menu is closed, so a dialog it opens stays open.
 
 ### Add your own screen to the admin
 
@@ -508,6 +535,18 @@ The split matters: `definition` is serializable and client-safe (name, descripti
 
 A core tool name always wins a collision with a plugin tool, so namespace yours by package.
 
+To tell a model how to use your types and tools well, add an `aphex/agent/instructions` part. It becomes a section of what the MCP server sends a client when it connects (see [MCP](/mcp#what-clients-are-told)):
+
+```ts
+{
+	implements: 'aphex/agent/instructions',
+	id: 'reports',
+	title: 'Reports',
+	text: 'Export a report with reports_export. Months are YYYY-MM; ask which month if the user did not say.',
+	requiredCapabilities: ['reports.export']
+}
+```
+
 ### Add a permission
 
 Declare a **capability** so it appears in the org **Roles** editor and can gate your routes, actions, and tools.
@@ -556,13 +595,10 @@ Consumers then `pnpm add @acme/aphex-plugin-reports` and register it exactly lik
 
 ## Type generation
 
-`aphex generate:types` reads your `schemaTypes` export. If a plugin contributes content types (`aphex/schema`), merge them in so they get generated types too:
+The `aphex()` Vite plugin regenerates types in dev with your plugins included, read from `src/lib/aphex.client.ts` (or `src/lib/plugins.ts`, when an app has one). Content types a plugin adds (`aphex/schema`) and fields it injects get generated types too. To run it by hand, pass the file as the third argument:
 
-```ts title="src/lib/schemaTypes/index.ts"
-import { createPartResolver } from '@aphexcms/cms-core';
-import { plugins } from '../plugins';
-
-export const schemaTypes = [...appSchemas, ...createPartResolver(plugins).schemaTypes()];
+```bash
+aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts
 ```
 
 Type generation stubs out component imports, so a plugin's UI parts never break it.

@@ -71,6 +71,34 @@
 			"when": 1788519141319,
 			"tag": "0009_lonely_timeslip",
 			"breakpoints": true
+		},
+		{
+			"idx": 10,
+			"version": "7",
+			"when": 1794757300025,
+			"tag": "0010_oauth",
+			"breakpoints": true
+		},
+		{
+			"idx": 11,
+			"version": "7",
+			"when": 1796475957876,
+			"tag": "0011_oauth_1_7",
+			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "7",
+			"when": 1796478277057,
+			"tag": "0012_user_blocks",
+			"breakpoints": true
+		},
+		{
+			"idx": 13,
+			"version": "7",
+			"when": 1797009817253,
+			"tag": "0013_asset_focal_point",
+			"breakpoints": true
 		}
 	]
 }

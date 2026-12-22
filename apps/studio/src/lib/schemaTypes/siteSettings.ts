@@ -90,7 +90,8 @@ const siteSettings = defineType({
 			type: 'image',
 			title: 'Hero image',
 			description: 'Optional image for the home hero. Placement follows the layout below.',
-			group: 'home'
+			group: 'home',
+			hotspot: true
 		},
 		{
 			name: 'heroLayout',

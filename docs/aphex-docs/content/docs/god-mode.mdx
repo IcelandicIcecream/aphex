@@ -4,13 +4,13 @@ description: Instance-level admin surface for super admins — manage every orga
 icon: Crown
 ---
 
-God Mode is the **instance-level admin** surface — a separate section at `/god-mode` reserved for the `super_admin` role. Where the regular admin UI scopes you to one organization at a time, God Mode shows everything across the whole instance and exposes the few operations that don't belong to any single org.
+God Mode is the **instance-level admin** surface — a section at `/admin/god-mode` reserved for the `super_admin` role. Where the regular admin UI scopes you to one organization at a time, God Mode shows everything across the whole instance and exposes the few operations that don't belong to any single org.
 
 ## Who can access it
 
 Only the `super_admin` instance role. The first user to sign up on a fresh deploy is auto-promoted to `super_admin` — that's the bootstrap path. After that, an existing super admin can promote another user via the database directly (there's no UI for it yet).
 
-The layout guard at <Src path="apps/studio/src/routes/god-mode/+layout.server.ts" /> rejects anyone else with an "Access Denied" page; unauthenticated requests redirect to `/login`. Treat the role as production-sensitive — it bypasses every per-org capability check.
+Anyone else who opens it is sent to `/admin`, and a visitor with no session is asked to sign in. Treat the role as production-sensitive — it bypasses every per-org capability check.
 
 <Callout type="warn">
 	The "God Mode" link only appears in the user dropdown if your account has `role ===
@@ -20,18 +20,33 @@ The layout guard at <Src path="apps/studio/src/routes/god-mode/+layout.server.ts
 
 ## Routes
 
-| Route                     | What it shows                                                           |
-| ------------------------- | ----------------------------------------------------------------------- |
-| `/god-mode`               | General page with your admin email + instance info.                     |
-| `/god-mode/organizations` | Every organization in the instance + the `allowUserOrgCreation` toggle. |
+| Route                           | What it shows                                                           |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `/admin/god-mode`               | General page with your admin email + instance info.                     |
+| `/admin/god-mode/organizations` | Every organization in the instance + the `allowUserOrgCreation` toggle. |
 
 Open the user-menu dropdown in the sidebar and click "God Mode" to enter. Use the breadcrumb / sidebar to navigate back out.
+
+## Pages of your own
+
+A page under `src/routes/admin/god-mode` is a God Mode page: it gets God Mode's header and tabs, and only super admins reach it. Everyone else is sent to `/admin` before its load runs. Add its tab in `aphex.client.ts`:
+
+```ts title="src/lib/aphex.client.ts"
+export const aphexClient: AphexClientConfig = {
+	// ...
+	godMode: {
+		tabs: [{ label: 'Campus', href: '/admin/god-mode/campus' }]
+	}
+};
+```
+
+Your tabs come after core's General, Organizations and Users.
 
 ## What you can do here
 
 ### See every organization
 
-The organizations page lists all orgs in the instance, enriched with member count and owner email. This is the only place you can see orgs you're not a member of — the regular admin UI scopes by `event.locals.auth.organizationId`.
+The organizations page lists all orgs in the instance, enriched with member count and owner email. This is the only place you can see orgs you're not a member of — the regular admin UI scopes by `event.locals.aphexAuth.organizationId`.
 
 ### Create an organization without an invite
 
@@ -51,16 +66,40 @@ This is irreversible. There's no soft-delete and no trash bin.
 
 ### Toggle `allowUserOrgCreation`
 
-A switch on `/god-mode/organizations` controls whether non-super-admins can self-create organizations. Two modes:
+A switch on `/admin/god-mode/organizations` controls whether non-super-admins can self-create organizations. Two modes:
 
-- **On (default)** — any logged-in user can create their own org from the regular admin UI.
-- **Off** — only super admins can create orgs (i.e. only via God Mode). Useful for closed-tenancy installations where you decide who gets a workspace.
+- **Off (default)** — only super admins can create orgs. Use this for closed installations where you decide who gets a workspace.
+- **On** — any signed-in user can create their own org, including someone with no org yet. This is the SaaS setup. To let people sign up without an invitation as well, pass `options: { inviteOnly: false }` to `aphexAuth()`.
+
+A new org is top-level, so its owner's other orgs can't reach it. To put one inside an existing org, the user needs `org.settings` in that org, and the dialog offers it when they have that.
 
 The setting is global — there's no per-user override.
 
 ### Switch org context
 
 Clicking an org in the list switches your active org context to that one (same mechanism the regular org-switcher uses, just with the full set of orgs visible). After switching, your subsequent admin UI sessions operate as a member of that org.
+
+### Help someone with their account
+
+The Users tab lists every account. Its menu on each row is for when someone is locked out or their account was taken over:
+
+| Action                 | What it does                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign out everywhere    | Ends every session. The password still works, so for a hacked account use Secure instead.                                                                       |
+| Secure account         | Signs out every device, cancels the password, every API key and every connected app, and emails a link to choose a new password.                                |
+| Send password reset    | Emails a reset link. Nothing changes until it's used.                                                                                                           |
+| Turn off two-factor    | For a lost phone: they sign in with their password alone until they turn it on again.                                                                           |
+| Change sign-in address | For when whoever took the account also has their email. The new address counts as confirmed, so check it with them; tick "then secure" to send the reset there. |
+| Block / Unblock        | Refuses sign-in, ends their sessions, and stops their API keys and connected apps, keeping everything. Unblocking makes it all work again, keys included.       |
+| Delete account         | Deletes the account and the workspaces only they belong to.                                                                                                     |
+
+None of these are offered on your own account or another super admin's. Each one emails the account's owner what was done (the reset email stands in for Send password reset; the address-change notice goes to the new address), and writes a `[God Mode]` line to the server log naming who did it to whom.
+
+A block is stored on the CMS's user profile (`cms_user_profiles.blocked_at`, `blocked_reason`, set with `databaseAdapter.setUserBlocked`), and `@aphexcms/auth` enforces it in three places: new sessions, `getSession`, and every API key and OAuth token check. A session already cached in its cookie can last up to a minute. If you bring your own auth provider, enforce `blockedAt` the same way; the other actions are optional `AuthProvider` methods (`signOutEverywhere`, `lockAccount`, `disableTwoFactor`, `changeUserEmail`, `notifySupportAction`), and God Mode only offers the ones it has.
+
+For Postgres, the block columns arrive in a migration: run `pnpm db:generate` and apply it (the studio's is `drizzle/0012_user_blocks.sql`). SQLite picks them up on boot.
+
+`POST /api/instance-users/:id/support` (super admins only) takes `{ action }`: `sign-out`, `lock`, `send-reset`, `disable-two-factor`, `change-email` (`email`, `lock?`), `block` (`reason?`) or `unblock`.
 
 ## Instance settings
 
@@ -91,7 +130,7 @@ The `GET` is intentionally not super-admin-gated — the regular admin UI reads 
 
 ## How God Mode differs from the admin UI
 
-| Capability                            | Admin UI (`/admin`)                       | God Mode (`/god-mode`)                    |
+| Capability                            | Admin UI (`/admin`)                       | God Mode (`/admin/god-mode`)              |
 | ------------------------------------- | ----------------------------------------- | ----------------------------------------- |
 | Visible orgs                          | Just the ones you're a member of.         | All orgs in the instance.                 |
 | Create organization                   | Yes (if `allowUserOrgCreation: true`).    | Yes, always — bypasses the invite flow.   |

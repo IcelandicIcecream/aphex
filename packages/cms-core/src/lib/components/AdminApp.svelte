@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDate } from '../utils/dates';
 	/**
 	 * AdminApp - Complete CMS Admin Interface
 	 * A packaged, reusable Sanity-style admin UI
@@ -11,21 +12,23 @@
 	import * as Popover from '@aphexcms/ui/shadcn/popover';
 	import * as Select from '@aphexcms/ui/shadcn/select';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { navigate } from '../utils/navigate';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import type { SchemaType } from '../types/index';
 	import type { CMSPlugin, AdminToolProps } from '../plugins/types';
 	import { createPartResolver } from '../plugins/resolver';
 	import type { AdminArea } from '../admin/types';
+	import type { RelatedPreviewData } from './admin/related-preview';
 	import { setAdminNav } from '../admin/nav.svelte';
 	import type { Component } from 'svelte';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { setFieldComponents } from '../admin/field-components.svelte';
 	import { setBlockPreviews, type BlockPreviewProps } from '../admin/block-previews.svelte';
 	import AdminSlot from './admin/AdminSlot.svelte';
 	import type { UserSessionPreferences } from '../types/organization';
 	import { resolvePreviewTitle, resolvePreviewSubtitle, previewDepth } from '../utils/preview';
 	import DocumentEditor from './admin/DocumentEditor.svelte';
+	import type { FieldFocusTarget } from './admin/field-focus';
 	import DocumentVersionPanel from './admin/DocumentVersionPanel.svelte';
 	import DocumentsSkeleton from './admin/DocumentsSkeleton.svelte';
 	import MediaBrowser from './admin/MediaBrowser.svelte';
@@ -48,16 +51,25 @@
 	import type { Organization } from '../types/organization';
 	import { getOrderingsForSchema } from '../utils/default-orderings';
 	import { cmsLogger } from '../utils/logger';
-	import { pluralize } from '../utils/pluralize';
+	import { pluralTitle } from '../utils/pluralize';
+	import { hasRequiredCapabilities } from '../schema-utils/required-capabilities';
 	import { toast } from 'svelte-sonner';
-	import { setPermissionsContext } from '../permissions-context.svelte';
+	import { findPermissions, setPermissionsContext } from '../permissions-context.svelte';
 
 	interface Props {
 		schemas: SchemaType[];
 		documentTypes: Array<{ name: string; title: string; description?: string }>;
 		schemaError?: { message: string } | null;
 		title?: string;
+		/** What the document types list is called. See `AphexClientConfig.labels`. */
+		contentLabel?: string;
+		/** `false` hides the types panel once a type is open. See `AphexClientConfig.typesPanel`. */
+		typesPanel?: boolean;
+		/** See `AphexClientConfig.openPreview`. */
+		openPreview?: boolean;
 		graphqlSettings?: { endpoint: string; enableGraphiQL: boolean } | null;
+		/** The site's named image crops, for the live preview. */
+		imageCrops?: Record<string, { width: number; height: number }>;
 		isReadOnly?: boolean;
 		/**
 		 * Capabilities resolved for the current session. Used for per-action UI
@@ -89,7 +101,11 @@
 		documentTypes: documentTypesFromServer,
 		schemaError = null,
 		title = 'Aphex CMS',
+		contentLabel = 'Content',
+		typesPanel: typesPanelEnabled = true,
+		openPreview = false,
 		graphqlSettings = null,
+		imageCrops,
 		isReadOnly = false,
 		capabilities = [],
 		rbacRole = null,
@@ -140,9 +156,13 @@
 	// via Svelte context. Using a getter closure so prop reactivity propagates:
 	// if the parent swaps the capabilities array (e.g. role change mid-session)
 	// every `perms.can()` call in the subtree picks it up on next read.
+	// What only the organization grants comes from the studio's context, which reads it
+	// off the server's payload; read it before this component sets its own.
+	const studioPerms = findPermissions();
 	const perms = setPermissionsContext(
 		() => capabilities,
-		() => rbacRole
+		() => rbacRole,
+		() => studioPerms?.organizationCapabilities ?? []
 	);
 
 	// Plugin admin tools contributed by plugins. Capability-gated (privileged roles
@@ -153,7 +173,8 @@
 	const adminTools = $derived(
 		partResolver.adminTools({
 			capabilities: [...capabilities],
-			overrideAccess: rbacRole === 'super_admin' || rbacRole === 'admin'
+			overrideAccess: rbacRole === 'super_admin' || rbacRole === 'admin',
+			organizationOnly: perms.organizationCapabilities
 		})
 	);
 	// Tab-placed tools render into the top strip here; sidebar-placed tools are
@@ -179,10 +200,12 @@
 		can: (capability) =>
 			rbacRole === 'super_admin' || rbacRole === 'admin' || capabilities.includes(capability),
 		schemas,
+		// Through the URL like the sidebar, so the open document is left too.
 		navigate: (area) => {
 			activeTab.value = area;
+			nav.openArea(area);
 		},
-		openDocument: (documentType, documentId) => {
+		openDocument: async (documentType, documentId, options) => {
 			// Guard: without a type the editor can't resolve a schema ("No schema found").
 			if (!documentType || !documentId) {
 				cmsLogger.warn('[AdminApp]', 'openDocument called without type/id', {
@@ -195,7 +218,26 @@
 			// navigateToDocumentType does) so opening a doc from a plugin tab actually
 			// shows the editor instead of leaving state stranded on the plugin tab.
 			if (activeTab.value !== 'structure') handleTabChange('structure');
-			navigateToEditDocument(documentId, documentType);
+			// The editor lands on the field once the document has loaded, as it does
+			// for a field clicked in a preview (`focusTargetFor`).
+			pendingFocus = options?.field
+				? { documentId, target: { fieldPath: options.field, objectPath: options.objectPath } }
+				: null;
+			await navigateToEditDocument(documentId, documentType);
+			// On one of its field groups, as `?tab=` does in a link: the one named, or
+			// the one the named field sits in (its first, when it's in several).
+			const fieldGroup = options?.field
+				? schemas
+						.find((schema) => schema.name === documentType)
+						?.fields?.find((field) => field.name === options.field)?.group
+				: undefined;
+			const tab = options?.tab ?? (Array.isArray(fieldGroup) ? fieldGroup[0] : fieldGroup);
+			if (tab) await syncTabParam(tab);
+		},
+		createDocument: (documentType) => {
+			if (!documentType) return;
+			if (activeTab.value !== 'structure') handleTabChange('structure');
+			navigateToCreateDocument(documentType);
 		}
 	});
 
@@ -212,9 +254,17 @@
 					icon: schema?.icon,
 					group: schema?.group,
 					access: schema?.access,
-					singleton: schema?.singleton ?? false
+					singleton: schema?.singleton ?? false,
+					emptyText: schema?.emptyText
 				};
 			})
+			// A type the organization doesn't have (`requiredCapabilities`), as the server refuses it.
+			.filter((docType) =>
+				hasRequiredCapabilities(
+					schemas.find((s) => s.name === docType.name),
+					perms.capabilities
+				)
+			)
 			.filter((docType) => {
 				const readList = docType.access?.read;
 				if (!readList) return true; // no list = open to any reader
@@ -224,7 +274,16 @@
 				const role = perms.role;
 				return role !== null && readList.includes(role);
 			})
+			// In the order the app declares its schemas, not the server's, so the
+			// sidebar (and its groups, which follow first appearance) reads top to
+			// bottom the way `schemaTypes` does.
+			.sort((a, b) => schemaOrder(a.name) - schemaOrder(b.name))
 	);
+
+	function schemaOrder(name: string): number {
+		const index = schemas.findIndex((schema) => schema.name === name);
+		return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+	}
 
 	const hasDocumentTypes = $derived(documentTypes.length > 0);
 
@@ -262,6 +321,19 @@
 	let docSearchOpen = $state(false);
 	let docSearchInputEl = $state<HTMLInputElement | null>(null);
 	let docSearchTimeout: ReturnType<typeof setTimeout>;
+	/**
+	 * The list's search as the URL last had it (`?q=`), so a link can open a list
+	 * already searched, a refresh keeps the search, and the URL effect can tell a
+	 * new `q` (a link, Back) from the one typing just wrote there.
+	 */
+	let urlSearchQuery = '';
+
+	/** Takes the search from the URL when the list's type changes. */
+	function searchFromUrl(url: URL) {
+		urlSearchQuery = url.searchParams.get('q') ?? '';
+		docSearchQuery = urlSearchQuery;
+		if (urlSearchQuery) docSearchOpen = true;
+	}
 
 	function toggleDocSearch() {
 		if (docSearchOpen) {
@@ -320,13 +392,92 @@
 	// real estate for the preview canvas when presentation mode opens.
 	const sidebar = useSidebar();
 
+	/** Closed by hand this visit: `openPreview` doesn't open it again. */
+	let previewDismissed = false;
+	let previewOpenedFor: string | null = null;
+
+	// `openPreview`: each document with a preview opens with it, on a wide screen.
+	$effect(() => {
+		const id = editingDocumentId;
+		// Out of the editor, the preview closed with it: coming back to the same
+		// document (Design's "Colours, fonts and logo" opens Site settings) opens it
+		// again, rather than finding it already "opened for" this document.
+		if (currentView !== 'editor' || !id) {
+			previewOpenedFor = null;
+			return;
+		}
+		if (
+			!openPreview ||
+			previewDismissed ||
+			currentView !== 'editor' ||
+			!id ||
+			previewOpenedFor === id
+		)
+			return;
+		if (typeof window === 'undefined' || window.innerWidth < 1200) return;
+		if (!schemas.find((s) => s.name === selectedDocumentType)?.previewUrl) return;
+		previewOpenedFor = id;
+		presentationModeOn = true;
+	});
+
 	function togglePresentationMode() {
+		if (presentationModeOn) previewDismissed = true;
 		presentationModeOn = !presentationModeOn;
-		// Entering presentation mode: collapse the nav rail so the preview gets the room.
-		if (presentationModeOn) sidebar?.setOpen(false);
 	}
 
+	/**
+	 * The nav rail with the preview open. It folds away to give the preview room,
+	 * unless this person opened it again the last time the preview was showing:
+	 * that choice is remembered (in this browser), so it isn't undone on every
+	 * document. Closing the preview puts the rail back the way it was before.
+	 */
+	const SIDEBAR_WITH_PREVIEW = 'aphex:sidebar-with-preview';
+	let sidebarBeforePreview: boolean | null = null;
+	/** The rail's state as last set or seen, to tell a person's change from ours. */
+	let sidebarSeen: boolean | null = null;
+	let wasPresenting = false;
+
+	function keepsSidebarWithPreview(): boolean {
+		try {
+			return localStorage.getItem(SIDEBAR_WITH_PREVIEW) === 'open';
+		} catch {
+			return false;
+		}
+	}
+
+	$effect(() => {
+		const on = presentationModeOn;
+		if (on === wasPresenting) return;
+		wasPresenting = on;
+		untrack(() => {
+			if (!sidebar || sidebar.isMobile) return;
+			if (on) {
+				sidebarBeforePreview = sidebar.open;
+				if (!keepsSidebarWithPreview()) sidebar.setOpen(false);
+				sidebarSeen = sidebar.open;
+			} else {
+				if (sidebarBeforePreview && !sidebar.open) sidebar.setOpen(true);
+				sidebarBeforePreview = null;
+				sidebarSeen = null;
+			}
+		});
+	});
+
+	// Opened or closed by hand while the preview shows: remember it for next time.
+	$effect(() => {
+		if (!sidebar || !presentationModeOn || sidebar.isMobile) return;
+		const open = sidebar.open;
+		if (sidebarSeen === null || open === sidebarSeen) return;
+		sidebarSeen = open;
+		try {
+			localStorage.setItem(SIDEBAR_WITH_PREVIEW, open ? 'open' : 'closed');
+		} catch {
+			// Not remembered, only this time.
+		}
+	});
+
 	function exitPresentationMode() {
+		previewDismissed = true;
 		presentationModeOn = false;
 	}
 
@@ -342,14 +493,21 @@
 		}
 	});
 
-	// Esc to exit focus mode.
+	// Esc closes whatever is on top: a stacked reference editor, then the
+	// preview, then focus mode, one per press. Not while typing in a field or
+	// with a dialog or menu open, which use Esc themselves.
 	$effect(() => {
 		if (typeof window === 'undefined') return;
 		const handler = (e: KeyboardEvent) => {
-			if (e.key === 'Escape' && presentationModeOn) {
+			if (e.key !== 'Escape' || e.defaultPrevented || currentView !== 'editor') return;
+			const target = e.target as HTMLElement | null;
+			if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+			if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+			if (editorStack.length > 0) {
+				handleStackedEditorBack();
+			} else if (presentationModeOn) {
 				exitPresentationMode();
-			}
-			if (e.key === 'Escape' && focusModeOn) {
+			} else if (focusModeOn) {
 				exitFocusMode();
 			}
 		};
@@ -421,13 +579,61 @@
 		isCreating: boolean;
 	}
 	let editorStack = $state<EditorStackItem[]>([]);
+	/**
+	 * A field to land on in a document being opened, such as one clicked in a
+	 * preview that belongs to another document. Kept beside the stack, which the
+	 * URL drives; the editor showing that document clears it once it has focused.
+	 */
+	let pendingFocus = $state<{ documentId: string; target: FieldFocusTarget } | null>(null);
+	function focusTargetFor(documentId: string | null | undefined) {
+		return documentId && pendingFocus?.documentId === documentId ? pendingFocus.target : null;
+	}
 
 	// Bumped to ask the base (primary) editor's preview to re-fetch — e.g. after a
 	// referenced doc autosaves, so the base preview reflects the change.
 	let baseRefreshToken = $state(0);
 
+	// The stacked editor's live data, for the base editor's preview: a form open
+	// over the page that shows it updates as it's typed, not when it saves.
+	let stackedLive = $state.raw<RelatedPreviewData | null>(null);
+	$effect(() => {
+		if (editorStack.length === 0) stackedLive = null;
+	});
+
 	// Human label for a document type: the schema's `title` (e.g. "Blog Post"),
 	// falling back to a prettified name so `blog_post` never surfaces as "Blog_post".
+	/**
+	 * Whether the signed-in person may make a document of this type, as far as the
+	 * admin can tell: the capability, not a singleton, and the schema's own
+	 * `access.create` (a role list, or a policy asked with what the admin knows of
+	 * them). Only hides the + button: the server checks every create itself.
+	 */
+	function canCreateType(name: string | null | undefined): boolean {
+		const schema = schemas.find((s) => s.name === name);
+		if (!schema || schema.type !== 'document' || schema.singleton || !perms.can('document.create'))
+			return false;
+		const rule = schema.access?.create;
+		if (Array.isArray(rule)) return perms.role === 'super_admin' || rule.includes(perms.role ?? '');
+		if (typeof rule === 'function') {
+			try {
+				return rule({ auth: { type: 'session', organizationRole: perms.role } as never }) !== false;
+			} catch {
+				return true;
+			}
+		}
+		return true;
+	}
+
+	/** "21 Nov", or "21 Nov 2025" from another year, in the reader's own language. */
+	function shortDate(date: Date): string {
+		const sameYear = date.getFullYear() === new Date().getFullYear();
+		return formatDate(date, {
+			day: 'numeric',
+			month: 'short',
+			...(sameYear ? {} : { year: 'numeric' })
+		});
+	}
+
 	function typeLabel(name: string | null | undefined): string {
 		if (!name) return '';
 		const title = schemas.find((s) => s.name === name)?.title;
@@ -442,6 +648,13 @@
 	const MIN_EDITOR_WIDTH = 650;
 	const COLLAPSED_WIDTH = 60;
 	const TYPES_WIDTH = 350;
+
+	// With the types panel turned off, it's gone while a type is open: the app's
+	// sidebar is how people move between types. On /admin with nothing open it
+	// still lists them, as that page would otherwise be empty.
+	const typesPanelHidden = $derived(!typesPanelEnabled && !!selectedDocumentType);
+	const typesPanelWidth = (expanded: boolean) =>
+		typesPanelHidden ? 0 : expanded ? TYPES_WIDTH : COLLAPSED_WIDTH;
 	const DOCS_WIDTH = 350;
 	const VERSION_PANEL_WIDTH = 280;
 
@@ -505,7 +718,7 @@
 		const available = (contentWidth || windowWidth) - (showVersionPanel ? VERSION_PANEL_WIDTH : 0);
 
 		let panelsWidth =
-			(typesExpanded ? TYPES_WIDTH : COLLAPSED_WIDTH) +
+			typesPanelWidth(typesExpanded) +
 			(hasDocs ? (docsExpanded ? DOCS_WIDTH : COLLAPSED_WIDTH) : 0);
 		let editorSpace = available - panelsWidth;
 		let maxEditors = Math.floor(editorSpace / MIN_EDITOR_WIDTH);
@@ -532,7 +745,7 @@
 			if (collapseDocs && hasDocs) docsExpanded = false;
 			if (collapseTypes) typesExpanded = false;
 			panelsWidth =
-				(typesExpanded ? TYPES_WIDTH : COLLAPSED_WIDTH) +
+				typesPanelWidth(typesExpanded) +
 				(hasDocs ? (docsExpanded ? DOCS_WIDTH : COLLAPSED_WIDTH) : 0);
 			editorSpace = available - panelsWidth;
 			maxEditors = Math.floor(editorSpace / MIN_EDITOR_WIDTH);
@@ -590,7 +803,7 @@
 	// the right stays empty.
 	let typesPanel = $derived.by(() => {
 		// Focus/presentation mode hides the types sidebar so the editor takes full width.
-		if (focusModeOn || presentationModeOn) return 'hidden';
+		if (focusModeOn || presentationModeOn || typesPanelHidden) return 'hidden';
 
 		if (windowWidth < 620) {
 			return mobileView === 'types' ? 'w-full' : 'hidden';
@@ -718,7 +931,7 @@
 			editorStack = [];
 			if (selectedDocumentType !== docType) {
 				docCurrentPage = 1;
-				docSearchQuery = '';
+				searchFromUrl(url);
 				selectedDocumentType = docType;
 				fetchDocuments(docType);
 			}
@@ -815,11 +1028,22 @@
 			// Only fetch if docType changed (org changes are handled by separate effect)
 			if (selectedDocumentType !== docType) {
 				docCurrentPage = 1;
-				docSearchQuery = '';
+				searchFromUrl(url);
 				selectedDocumentType = docType;
 				fetchDocuments(docType);
 			} else {
 				selectedDocumentType = docType;
+				// Same list, new `q` from outside (a link, Back): search for it.
+				const q = url.searchParams.get('q') ?? '';
+				if (q !== urlSearchQuery) {
+					urlSearchQuery = q;
+					if (untrack(() => docSearchQuery) !== q) {
+						docSearchQuery = q;
+						if (q) docSearchOpen = true;
+						docCurrentPage = 1;
+						fetchDocuments(docType);
+					}
+				}
 			}
 		} else {
 			currentView = 'dashboard';
@@ -831,15 +1055,16 @@
 		}
 	});
 
-	// Watch orgId changes to refetch documents when switching organizations
+	// Watch orgId changes when switching organizations. The id is recorded whatever is
+	// open, so a tool showing (a dashboard, which gets it as `organizationId`) reloads
+	// for the new organization too; an open document list refetches.
 	$effect(() => {
 		const orgId = page.url.searchParams.get('orgId');
-
-		// When orgId changes and we have a selected document type, refetch documents
-		if (orgId && orgId !== currentOrgId && selectedDocumentType) {
+		if (!orgId || orgId === currentOrgId) return;
+		currentOrgId = orgId;
+		if (selectedDocumentType) {
 			docCurrentPage = 1;
 			fetchDocuments(selectedDocumentType);
-			currentOrgId = orgId;
 		}
 	});
 
@@ -950,7 +1175,14 @@
 		}
 	});
 
-	async function handleOpenReference(documentId: string, documentType: string) {
+	async function handleOpenReference(
+		documentId: string,
+		documentType: string,
+		focus?: FieldFocusTarget,
+		from: 'base' | 'stacked' = activeEditorIndex === 0 ? 'base' : 'stacked'
+	) {
+		pendingFocus = focus ? { documentId, target: focus } : null;
+
 		// On mobile, navigate to the referenced document directly
 		// Add fromDocId to track where we came from for proper back navigation
 		if (windowWidth < 620) {
@@ -965,7 +1197,7 @@
 					params.set('fromDocType', selectedDocumentType);
 				}
 			}
-			await goto(`/admin?${params.toString()}`, { replaceState: false });
+			await navigate(`/admin?${params.toString()}`);
 			mobileView = 'editor';
 			return;
 		}
@@ -978,20 +1210,30 @@
 			return;
 		}
 
+		// Already the open panel (a second click on the same thing in the preview):
+		// stay, and let `pendingFocus` move to the clicked field.
+		if (editorStack.at(-1)?.documentId === documentId) {
+			activeEditorIndex = 1;
+			return;
+		}
+
 		const newEntry = { documentId, documentType, isCreating: false };
 
-		// If clicking a ref from the primary editor (activeEditorIndex === 0)
-		// and a stack already exists, the user is picking a different ref from
-		// the same array — replace the whole stack with the new pick.
-		// If clicking from within the stacked panel, push deeper.
-		const newStack =
-			activeEditorIndex === 0 && editorStack.length > 0 ? [newEntry] : [...editorStack, newEntry];
+		// Opened from the base editor (a reference field, or its preview), the new
+		// document replaces whatever the panel showed: the user is picking another
+		// thing on the same page, not following a chain. Opened from inside the
+		// panel, it goes one deeper and Back walks out again.
+		//
+		// `from` comes from the editor that asked. It used to be read off which panel
+		// was active, but opening a panel makes *it* active, so a second click in the
+		// base editor's preview looked like a click inside the panel and stacked.
+		const newStack = from === 'base' ? [newEntry] : [...editorStack, newEntry];
 
 		// URL tracks the full chain for refresh support
 		const stackParam = newStack.map((item) => `${item.documentType}:${item.documentId}`).join(',');
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 		params.set('stack', stackParam);
-		await goto(`/admin?${params.toString()}`, { replaceState: false });
+		await navigate(`/admin?${params.toString()}`);
 
 		// The stacked panel is always index 1 (only one panel rendered)
 		activeEditorIndex = 1;
@@ -1004,12 +1246,24 @@
 	 * clicking through twenty thumbnails would otherwise bury the page the user
 	 * arrived from under twenty history entries.
 	 */
+	/**
+	 * Mirror the open field group tab into `?tab=`, so a refresh or a shared link
+	 * opens on it. `replaceState` too: switching tabs isn't navigation.
+	 */
+	async function syncTabParam(tab: string | null) {
+		const params = new SvelteURLSearchParams(page.url.searchParams);
+		if (params.get('tab') === tab) return;
+		if (tab) params.set('tab', tab);
+		else params.delete('tab');
+		await navigate(`/admin?${params.toString()}`, { replace: true, keepPosition: true });
+	}
+
 	async function syncAssetIdParam(assetId: string | null) {
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 		if (params.get('assetId') === (assetId ?? null)) return;
 		if (assetId) params.set('assetId', assetId);
 		else params.delete('assetId');
-		await goto(`/admin?${params.toString()}`, { replaceState: true, noScroll: true });
+		await navigate(`/admin?${params.toString()}`, { replace: true, keepPosition: true });
 	}
 
 	// Back button on the stacked panel — pop one level. If the stack
@@ -1026,7 +1280,7 @@
 		} else {
 			params.delete('stack');
 		}
-		await goto(`/admin?${params.toString()}`, { replaceState: false });
+		await navigate(`/admin?${params.toString()}`);
 
 		activeEditorIndex = newStack.length > 0 ? 1 : 0;
 	}
@@ -1036,7 +1290,7 @@
 		const params = new SvelteURLSearchParams(page.url.searchParams);
 		params.delete('stack');
 		params.delete('history');
-		await goto(`/admin?${params.toString()}`, { replaceState: false });
+		await navigate(`/admin?${params.toString()}`);
 		activeEditorIndex = 0;
 	}
 
@@ -1095,7 +1349,7 @@
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to load document');
 			error = err instanceof Error ? err.message : 'Failed to load document';
-			await goto('/admin', { replaceState: true });
+			await navigate('/admin', { replace: true });
 		} finally {
 			loading = false;
 		}
@@ -1104,11 +1358,34 @@
 	function handleDocSearchInput(value: string) {
 		docSearchQuery = value;
 		clearTimeout(docSearchTimeout);
+		const listType = selectedDocumentType;
 		docSearchTimeout = setTimeout(() => {
 			docCurrentPage = 1;
 			if (selectedDocumentType) fetchDocuments(selectedDocumentType);
+			// Only while that list is still what the URL shows: a search typed just
+			// before opening a document or another list doesn't follow it there.
+			const url = page.url.searchParams;
+			if (url.get('docType') === listType && !url.get('docId') && !url.get('action')) {
+				void syncSearchParam(value.trim());
+			}
 		}, 300);
 	}
+
+	/**
+	 * Mirror the list's search into `?q=`, so a refresh or a shared link opens the
+	 * list searched. `replace`: each letter typed isn't a page to go Back to.
+	 */
+	async function syncSearchParam(q: string) {
+		const params = new SvelteURLSearchParams(page.url.searchParams);
+		if ((params.get('q') ?? '') === q) return;
+		urlSearchQuery = q;
+		if (q) params.set('q', q);
+		else params.delete('q');
+		await navigate(`/admin?${params.toString()}`, { replace: true, keepPosition: true });
+	}
+
+	/** The type the list currently shows, so a refresh of it can happen in place. */
+	let listedType: string | null = null;
 
 	async function fetchDocuments(docType: string) {
 		// No type = nothing to list (e.g. mid-navigation from a plugin tab before a
@@ -1116,7 +1393,10 @@
 		// "Document type is required".
 		if (!docType) return;
 		cmsLogger.debug('[AdminApp]', 'FETCHING DOCUMENTS', { sort: sortString });
-		loading = true;
+		// The skeleton is for a list that has nothing to show yet. A refresh of the
+		// same type (after a save, a publish, a search) keeps its rows until the new
+		// ones arrive: blanking the list on every autosave read as a glitch.
+		loading = listedType !== docType;
 		error = null;
 
 		try {
@@ -1144,6 +1424,7 @@
 					docTotalDocs = result.data.length;
 				}
 
+				listedType = docType;
 				documentsList = result.data.map((doc: any) => {
 					// With LocalAPI, data is already flattened at top level (not in draftData)
 					// The document itself IS the data, with _meta containing metadata
@@ -1176,6 +1457,7 @@
 			toast.error(err instanceof Error ? err.message : 'Failed to load documents');
 			error = err instanceof Error ? err.message : 'Failed to load documents';
 			documentsList = [];
+			listedType = null;
 		} finally {
 			loading = false;
 		}
@@ -1211,77 +1493,87 @@
 -->
 
 <svelte:head>
+	<!-- A plugin area is titled by its tool ("Dashboard"); it used to fall through
+	     to "Vision", which is only the GraphQL console. -->
 	<title
 		>{activeTab.value === 'structure'
-			? 'Content'
+			? contentLabel
 			: activeTab.value === 'media'
 				? 'Media'
-				: 'Vision'} - {title}</title
+				: activeTab.value === 'vision'
+					? 'Vision'
+					: (adminTools.find((tool) => `plugin:${tool.id}` === activeTab.value)?.title ??
+						contentLabel)} - {title}</title
 	>
 </svelte:head>
 
+{#snippet breadcrumbNav()}
+	{#if mobileView === 'documents' && selectedDocumentType}
+		<button
+			onclick={async () => {
+				mobileView = 'types';
+				const params = new SvelteURLSearchParams(page.url.searchParams);
+				params.delete('docType');
+				params.delete('docId');
+				params.delete('action');
+				params.delete('stack');
+				params.delete('history');
+				await navigate(`/admin?${params.toString()}`);
+			}}
+			class="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-2 text-sm"
+		>
+			<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+			</svg>
+			{contentLabel}
+		</button>
+		<span class="text-muted-foreground mx-2">/</span>
+		<span class="min-w-0 truncate text-sm font-medium">
+			{pluralTitle(
+				documentTypes.find((t) => t.name === selectedDocumentType)?.title || selectedDocumentType
+			)}
+		</span>
+	{:else if mobileView === 'editor'}
+		<Button
+			onclick={navigateBack}
+			variant="ghost"
+			size="icon"
+			class="text-muted-foreground hover:text-foreground -ml-1 h-8 w-8 shrink-0"
+			aria-label="Back"
+		>
+			<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+			</svg>
+		</Button>
+		<span class="ml-1 min-w-0 truncate text-sm font-medium">
+			{selectedDocumentType
+				? documentTypes.find((t) => t.name === selectedDocumentType)?.title || selectedDocumentType
+				: 'Document'}
+		</span>
+	{:else}
+		<span class="text-sm font-medium">{contentLabel}</span>
+	{/if}
+{/snippet}
+
 <div class="flex h-full flex-col overflow-hidden">
-	<!-- Breadcrumb navigation: mobile (< 620px) or focus mode on any width -->
-	{#if (windowWidth < 620 || focusModeOn) && activeTab.value === 'structure'}
-		<div class="border-border bg-background border-b">
-			<div class="flex h-12 items-center px-4">
-				{#if mobileView === 'documents' && selectedDocumentType}
-					<button
-						onclick={async () => {
-							mobileView = 'types';
-							const params = new SvelteURLSearchParams(page.url.searchParams);
-							params.delete('docType');
-							params.delete('docId');
-							params.delete('action');
-							params.delete('stack');
-							params.delete('history');
-							await goto(`/admin?${params.toString()}`, { replaceState: false });
-						}}
-						class="text-muted-foreground hover:text-foreground flex items-center gap-2 text-sm"
-					>
-						<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M15 19l-7-7 7-7"
-							/>
-						</svg>
-						Content
-					</button>
-					<span class="text-muted-foreground mx-2">/</span>
-					<span class="text-sm font-medium">
-						{pluralize(
-							documentTypes.find((t) => t.name === selectedDocumentType)?.title ||
-								selectedDocumentType
-						)}
-					</span>
-				{:else if mobileView === 'editor'}
-					<Button
-						onclick={navigateBack}
-						variant="ghost"
-						class="text-muted-foreground hover:text-foreground text-sm"
-					>
-						<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M15 19l-7-7 7-7"
-							/>
-						</svg>
-					</Button>
-					<span class="ml-3 text-sm font-medium">
-						{selectedDocumentType
-							? documentTypes.find((t) => t.name === selectedDocumentType)?.title ||
-								selectedDocumentType
-							: 'Document'}
-					</span>
-				{:else}
-					<span class="text-sm font-medium">Content</span>
-				{/if}
+	<!-- Breadcrumb navigation: mobile (< 620px) or focus mode on any width. On a phone
+	     it goes in the app header's empty left side rather than a row of its own, so
+	     the editor below keeps the height. (Not in the visual editor, which puts its
+	     own breadcrumb there.) -->
+	{#if activeTab.value === 'structure'}
+		{#if windowWidth < 620 && !presentationModeOn}
+			<AdminSlot name="navbar-start" id="mobile-breadcrumb">
+				<div class="flex min-w-0 items-center">
+					{@render breadcrumbNav()}
+				</div>
+			</AdminSlot>
+		{:else if focusModeOn}
+			<div class="border-border bg-background border-b">
+				<div class="flex h-12 items-center px-4">
+					{@render breadcrumbNav()}
+				</div>
 			</div>
-		</div>
+		{/if}
 	{/if}
 
 	<!-- Main Content -->
@@ -1333,7 +1625,7 @@
 											<div
 												class="text-foreground -mt-2 text-sm font-medium whitespace-nowrap [writing-mode:vertical-rl]"
 											>
-												Content
+												{contentLabel}
 											</div>
 										</div>
 									</button>
@@ -1341,14 +1633,19 @@
 									<div class="h-full overflow-y-auto p-3">
 										{#if hasDocumentTypes}
 											<h2
-												class="text-muted-foreground border-rule mt-2 mb-3 hidden px-2 pb-3 text-sm font-medium sm:block sm:border-b"
+												class="text-muted-foreground border-rule mt-2 mb-4 hidden px-2 pb-3 text-sm font-medium sm:block sm:border-b"
 											>
-												Content
+												{contentLabel}
 											</h2>
-											{#each groupedDocumentTypes as bucket (bucket.name ?? '__ungrouped__')}
+											{#each groupedDocumentTypes as bucket, index (bucket.name ?? '__ungrouped__')}
 												{#if bucket.name}
+													<!-- More space above a group than between its rows, so groups read
+													     as sections; the first sits under the title's own spacing. -->
 													<div
-														class="text-muted-foreground mt-3 mb-1 px-2 text-xs font-semibold tracking-wide uppercase first:mt-0"
+														class="text-muted-foreground/80 mb-1.5 px-2 text-[11px] font-semibold tracking-wider uppercase {index ===
+														0
+															? 'mt-0'
+															: 'mt-6'}"
 													>
 														{bucket.name}
 													</div>
@@ -1376,7 +1673,7 @@
 															<span class="text-sm"
 																>{docType.singleton
 																	? docType.title
-																	: pluralize(docType.title)}</span
+																	: pluralTitle(docType.title)}</span
 															>
 														</div>
 														<svg
@@ -1439,7 +1736,7 @@
 												<div
 													class="text-foreground -mt-2 text-sm font-medium whitespace-nowrap [writing-mode:vertical-rl]"
 												>
-													{pluralize(
+													{pluralTitle(
 														documentTypes.find((t) => t.name === selectedDocumentType)?.title ||
 															selectedDocumentType
 													)}
@@ -1466,10 +1763,13 @@
 													{/if}
 													<div>
 														<h3 class="text-sm font-medium">
-															{pluralize(currentDocType?.title || selectedDocumentType)}
+															{pluralTitle(currentDocType?.title || selectedDocumentType)}
 														</h3>
 														<p class="text-muted-foreground text-xs">
-															{docTotalDocs} document{docTotalDocs !== 1 ? 's' : ''}
+															{docTotalDocs}
+															{docTotalDocs === 1
+																? typeLabel(selectedDocumentType).toLowerCase()
+																: pluralTitle(typeLabel(selectedDocumentType).toLowerCase())}
 														</p>
 													</div>
 												</div>
@@ -1483,7 +1783,7 @@
 													>
 														<Search class="h-4 w-4" />
 													</Button>
-													{#if perms.can('document.create') && !schemas.find((s) => s.name === selectedDocumentType)?.singleton}
+													{#if canCreateType(selectedDocumentType)}
 														<Button
 															size="sm"
 															variant="ghost"
@@ -1621,7 +1921,7 @@
 													/>
 													<Input
 														bind:ref={docSearchInputEl}
-														placeholder="Search {pluralize(
+														placeholder="Search {pluralTitle(
 															currentDocType?.title || selectedDocumentType
 														).toLowerCase()}"
 														class="h-8 pl-8 text-sm {docSearchQuery ? 'pr-8' : ''}"
@@ -1646,6 +1946,34 @@
 										</div>
 
 										<div class="flex-1 overflow-y-auto">
+											<!-- The document being made, before its first save: here at once, so
+											     "New" visibly does something. It goes when the editor is left
+											     without a save, and becomes the real row when it's saved. -->
+											{#if isCreatingDocument && !error}
+												<div
+													class="bg-muted/50 border-border flex w-full items-center gap-3 border-b p-3"
+													aria-current="page"
+												>
+													<div class="flex h-6 w-6 items-center justify-center">
+														{#if currentDocType?.icon}
+															{@const Icon = currentDocType.icon}
+															<Icon class="text-muted-foreground h-4 w-4" />
+														{:else}
+															<FileText class="text-muted-foreground h-4 w-4" />
+														{/if}
+													</div>
+													<div class="min-w-0 flex-1">
+														<h3 class="truncate text-sm font-medium">
+															New {typeLabel(selectedDocumentType).toLowerCase()}
+														</h3>
+														<p class="text-muted-foreground text-xs">Not saved yet</p>
+													</div>
+													<span
+														class="h-1.5 w-1.5 shrink-0 rounded-full border border-amber-500"
+														title="Not saved yet"
+													></span>
+												</div>
+											{/if}
 											{#if error}
 												<div class="p-4">
 													<Alert variant="destructive">
@@ -1690,7 +2018,7 @@
 														</div>
 														<div class="flex items-center gap-2">
 															<span class="text-muted-foreground text-xs">
-																{doc.updatedAt?.toLocaleDateString() || ''}
+																{doc.updatedAt ? shortDate(doc.updatedAt) : ''}
 															</span>
 															<div class="flex items-center gap-1">
 																{#if doc.status === 'published'}
@@ -1719,7 +2047,7 @@
 														</div>
 													</button>
 												{/each}
-											{:else}
+											{:else if !isCreatingDocument}
 												<div class="p-6 text-center">
 													<div
 														class="bg-muted/50 mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full"
@@ -1737,9 +2065,14 @@
 															No results for "{docSearchQuery}". Try a different search.
 														</p>
 													{:else}
-														<h3 class="mb-2 font-medium">No documents found</h3>
+														{@const noun = typeLabel(selectedDocumentType).toLowerCase()}
+														<h3 class="mb-2 font-medium">No {pluralTitle(noun)} yet</h3>
 														<p class="text-muted-foreground text-sm">
-															Create your first {selectedDocumentType} document using the + button above
+															{#if currentDocType?.emptyText}
+																{currentDocType.emptyText}
+															{:else if canCreateType(selectedDocumentType)}
+																Add your first {noun} with the + button above.
+															{/if}
 														</p>
 													{/if}
 												</div>
@@ -1813,8 +2146,11 @@
 								</div>
 							{/if}
 
-							<!-- Primary Editor Panel -->
-							{#if primaryEditorState.visible}
+							<!-- Primary Editor Panel. Only in the content area: the tabs keep every
+							     area mounted, and an editor left behind a tool (a URL naming both, a
+							     tool's `navigate`) kept its header (title, View switch, Preview) in the
+							     top bar over that tool. Leaving saves it; coming back reopens it. -->
+							{#if primaryEditorState.visible && activeTab.value === 'structure'}
 								<!-- `overflow-y` is `auto` normally but `hidden` in presentation mode, and that
 								     is load-bearing rather than cosmetic. The stacked reference panel below is
 								     an `absolute inset-y-0` sibling inside this box, and for a *scroll
@@ -1840,15 +2176,27 @@
 										documentType={selectedDocumentType!}
 										documentId={editingDocumentId}
 										isCreating={isCreatingDocument}
+										{imageCrops}
 										focusMode={focusModeOn}
 										onToggleFocus={toggleFocusMode}
 										presentationMode={presentationModeOn}
 										onTogglePresentation={togglePresentationMode}
 										hideActionBar={presentationModeOn && editorStack.length > 0}
+										onExitPreview={() => {
+											// Back to the list, not a "no" to previews: the next page
+											// opened still opens with it (`openPreview`).
+											presentationModeOn = false;
+										}}
 										refreshToken={baseRefreshToken}
+										relatedPreview={stackedLive}
 										organizationId={currentOrgId}
 										onBack={navigateBack}
-										onOpenReference={handleOpenReference}
+										onOpenReference={(id, type, focus) =>
+											handleOpenReference(id, type, focus, 'base')}
+										focusTarget={focusTargetFor(editingDocumentId)}
+										group={page.url.searchParams.get('tab')}
+										onGroupChange={syncTabParam}
+										onFocusTargetUsed={() => (pendingFocus = null)}
 										onOpenVersionHistory={handleOpenVersionHistory}
 										externalVersionPreview={versionPanelDocId === editingDocumentId
 											? versionPreviewData
@@ -1868,16 +2216,18 @@
 												// Update local state FIRST so the URL Effect's EDIT branch
 												// sees consistent values when goto fires it.
 												isCreatingDocument = false;
+												// A page just made has no address or saved draft to show
+												// yet: `openPreview` mustn't pop it open mid-typing.
+												previewOpenedFor = docId;
 												editingDocumentId = docId;
 
 												const params = new SvelteURLSearchParams(page.url.searchParams);
 												params.set('docId', docId);
 												if (selectedDocumentType) params.set('docType', selectedDocumentType);
 												params.delete('action');
-												await goto(`/admin?${params.toString()}`, {
-													replaceState: true,
-													keepFocus: true,
-													noScroll: true
+												await navigate(`/admin?${params.toString()}`, {
+													replace: true,
+													keepPosition: true
 												});
 											} else {
 												// For subsequent saves, use normal navigation
@@ -1910,11 +2260,11 @@
 												params.set('docType', selectedDocumentType);
 												params.delete('docId');
 												params.delete('action');
-												await goto(`/admin?${params.toString()}`, { replaceState: false });
+												await navigate(`/admin?${params.toString()}`);
 											} else {
 												const orgId = page.url.searchParams.get('orgId');
 												const url = orgId ? `/admin?orgId=${orgId}` : '/admin';
-												await goto(url, { replaceState: false });
+												await navigate(url);
 											}
 										}}
 										{isReadOnly}
@@ -2078,7 +2428,11 @@
 			{#each adminTools as tool (tool.id)}
 				{@const Tool = tool.component}
 				<Tabs.Content value={`plugin:${tool.id}`} class="m-0 h-full overflow-auto p-0">
-					<Tool tool={adminToolContext} />
+					<!-- Remade per site: a tool that loads its data once when it mounts would
+					     otherwise keep showing the site it was first opened on. -->
+					{#key currentOrgId}
+						<Tool tool={adminToolContext} />
+					{/key}
 				</Tabs.Content>
 			{/each}
 		</Tabs.Root>
@@ -2098,13 +2452,21 @@
 		documentId={currentRef.documentId}
 		isCreating={currentRef.isCreating}
 		organizationId={currentOrgId}
+		{imageCrops}
 		onBack={handleStackedEditorBack}
-		backLabel="Back"
-		onOpenReference={handleOpenReference}
+		backLabel={typeLabel(
+			editorStack.length > 1
+				? editorStack[editorStack.length - 2]!.documentType
+				: selectedDocumentType
+		) || 'Back'}
+		onOpenReference={(id, type, focus) => handleOpenReference(id, type, focus, 'stacked')}
+		focusTarget={focusTargetFor(currentRef.documentId)}
+		onFocusTargetUsed={() => (pendingFocus = null)}
 		onOpenVersionHistory={handleOpenVersionHistory}
 		externalVersionPreview={versionPanelDocId === currentRef.documentId ? versionPreviewData : null}
 		onSaved={async () => {}}
 		onAutoSaved={handleAutoSave}
+		onLiveData={(live) => (stackedLive = live)}
 		onPublished={async (docId) => {
 			handleDocumentPublished(docId);
 			if (selectedDocumentType) {

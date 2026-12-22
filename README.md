@@ -2,10 +2,11 @@
   <img src="./apps/studio/static/favicon.svg" alt="AphexCMS logo" width="72" />
   <h1>AphexCMS</h1>
   <p>
-    <strong>An open-source CMS for SvelteKit. Content lives in your own database.</strong>
+    <strong>A CMS that lives inside your SvelteKit app.</strong>
   </p>
   <p>
-    Schemas are TypeScript. The admin UI, APIs, and your site deploy as one SvelteKit app.
+    Schemas in TypeScript, content in your own Postgres or SQLite, and the admin at
+    <code>/admin</code>. One app, one deploy. MIT licensed.
   </p>
 
   <p>
@@ -29,7 +30,27 @@
   width="100%"
 />
 
-## Quick start
+## Who it's for
+
+SvelteKit developers who want what Sanity gives editors (structured content, live preview,
+click-to-edit) without a hosted backend or a second app to deploy. Aphex takes Payload's
+approach, where the CMS runs inside your own app and stores content in your own database,
+and brings it to SvelteKit.
+
+|                      | Aphex                     | Sanity                       | Payload                 |
+| -------------------- | ------------------------- | ---------------------------- | ----------------------- |
+| Framework            | SvelteKit                 | any; the Studio is React     | Next.js                 |
+| Where content lives  | your Postgres or SQLite   | Sanity's hosted Content Lake | your database           |
+| Where the admin runs | inside your app, `/admin` | a separate Studio            | inside your Next.js app |
+| How your site reads  | Local API, in-process     | GROQ over HTTP               | Local API, in-process   |
+
+The schema style comes from Sanity. If you've written Sanity schemas, these will look
+familiar, and [Moving from Sanity](https://docs.getaphex.com/moving-from-sanity) covers the
+rest.
+
+## Get started
+
+**A new project:**
 
 ```bash
 pnpm create aphex my-app
@@ -38,13 +59,30 @@ pnpm install
 pnpm dev
 ```
 
-Open **[localhost:5173/admin](http://localhost:5173/admin)**. The first user to sign up
-becomes super admin.
+Open **[localhost:5173/admin](http://localhost:5173/admin)** and sign up. The first account
+becomes the super admin.
 
-New projects use SQLite by default and create their tables on first boot, so there is nothing
-to install or migrate. Postgres is one env var away (`APHEX_DATABASE=postgres`). Schemas and
-code don't change between adapters, but content doesn't move between databases — pick the
-one you'll ship with early. See [Database](https://docs.getaphex.com/database).
+**An app you already have:** run `pnpm create aphex` inside it. It shows every file it will
+change before it changes anything, and never overwrites one of yours. The admin is one folder,
+`src/routes/admin`, and the rest comes from the package. See
+[Add to an existing app](https://docs.getaphex.com/add-to-existing-app).
+
+Projects use SQLite by default and create their tables on first boot, so there's nothing to
+install or migrate. For Postgres, set `APHEX_DATABASE=postgres`. Your schemas and code are the
+same on both, but content doesn't move between them, so choose before you have real content.
+See [Database](https://docs.getaphex.com/database).
+
+### Templates
+
+| Template      | What it is                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `base`        | A minimal starter with one example page, for building your own content model. The default.                              |
+| `website`     | A working marketing site: page builder, blog, navigation, forms, SEO, redirects, RSS.                                   |
+| `nocode-site` | A site someone else edits without code, run with Docker. It lives in `templates/`; the scaffolder doesn't offer it yet. |
+
+```bash
+pnpm create aphex my-site --template website
+```
 
 ## Schemas
 
@@ -65,78 +103,103 @@ export const menuItem = defineType({
 });
 ```
 
-From that one definition you get:
+Save the file and the admin has the new type. Types for your site are generated as you go.
+Read content from a `load` function, in the same process, with no HTTP or SDK:
 
-| Interface     | What you get                                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------------------ |
-| **Local API** | Typed queries from your SvelteKit `load` functions, no HTTP round trip                                 |
-| **HTTP API**  | REST endpoints with zod-validated request bodies                                                       |
-| **GraphQL**   | A schema generated from your content types                                                             |
-| **Studio**    | An admin UI with validation, drafts, version history, and publishing                                   |
-| **MCP**       | A Streamable HTTP MCP server so AI clients can read and write content, subject to the same permissions |
+```ts
+// src/routes/menu/+page.server.ts
+import { siteContext } from '@aphexcms/cms-core/server';
+
+export const load = async ({ locals }) => {
+	const { context } = await siteContext(locals);
+	const { docs } = await locals.aphexCMS.localAPI.collections.menuItem.find(context, {
+		sort: 'name'
+	});
+	return { items: docs }; // typed from the schema above
+};
+```
+
+The same definition gives you:
+
+| Interface     | What you get                                                                                         |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| **Local API** | Typed queries from your SvelteKit `load` functions, no HTTP round trip                               |
+| **HTTP API**  | REST endpoints with zod-validated request bodies                                                     |
+| **GraphQL**   | A schema generated from your content types                                                           |
+| **Studio**    | An admin UI with validation, drafts, version history, and publishing                                 |
+| **MCP**       | An MCP server, so Claude or ChatGPT can read and write content with the same permissions as a person |
 
 ## Editing
 
-- Visual editing: live preview of your SvelteKit pages with click-to-edit (stega-encoded).
-- Drafts, auto-save, scheduled publish/unpublish, and version history.
-- Rich text is Portable Text, edited with TipTap. Supports custom block types, inline
-  objects, marks, and annotations.
-- The admin and the site are the same SvelteKit app, so there is one deploy and no webhook
-  sync between a CMS host and a frontend host.
+- **Visual editing:** a live preview of your own SvelteKit pages. Click any text or image to
+  edit it in place.
+- **Drafts and publishing:** autosave, version history, and scheduled publish and unpublish.
+- **Rich text:** Portable Text, edited with TipTap, with your own block types, inline objects,
+  marks and annotations.
+- **AI:** Claude or ChatGPT connects with a sign-in (MCP over OAuth), works in drafts, and you
+  publish. There's also an assistant inside the admin.
 
 ## Adapters
 
-Infrastructure is behind adapter interfaces, so the core has no dependency on a specific
-database, storage, auth, or email provider.
+Each piece of infrastructure is an adapter you declare in `aphex.config.ts`, so you can swap
+any of them.
 
-| Concern        | First-party support                                   |
-| -------------- | ----------------------------------------------------- |
-| Database       | PostgreSQL, PGlite, SQLite, Turso/libSQL              |
-| Storage        | Local filesystem, S3, Cloudflare R2, MinIO            |
-| Authentication | Better Auth                                           |
-| Email          | SMTP/Nodemailer, Resend                               |
-| AI             | OpenAI-compatible providers, MCP for external clients |
+| Concern        | First-party support                        |
+| -------------- | ------------------------------------------ |
+| Database       | PostgreSQL, PGlite, SQLite, Turso/libSQL   |
+| Storage        | Local filesystem, S3, Cloudflare R2, MinIO |
+| Authentication | Better Auth                                |
+| Email          | SMTP/Nodemailer, Resend                    |
+| Cache          | In memory, Redis                           |
+| AI             | OpenAI-compatible, Anthropic, Ollama       |
 
-Both database adapters run the same conformance test suite. SQLite is a full adapter, not a
-reduced one for local development.
+Both database adapters pass the same conformance tests, so SQLite is a sound choice in
+production as well as on your laptop.
 
 ## Also included
 
-- Multi-tenancy: organizations with parent/child hierarchy, role-based permissions,
-  field-level access rules, and row-level security on PostgreSQL
+- Multi-tenancy: organizations with parent/child hierarchy, roles, field-level access
+  rules, features per plan, and row-level security on PostgreSQL
 - Events and jobs: an append-only domain event log, a transactional outbox, and a
   database-backed job queue with leases, retries, exponential backoff, and dead-lettering
 - Assets: local or S3-compatible storage, private assets, image variants, direct uploads
 - Plugins: add schemas, admin UI, routes, permissions, MCP tools, event consumers, and job
   handlers from a package
-- An AI assistant in the admin UI that uses the same schemas and permissions as everything
-  else
 
 ## Packages
 
-| Package                        | Purpose                                                  |
-| ------------------------------ | -------------------------------------------------------- |
-| `@aphexcms/cms-core`           | Content engine, Studio, API handlers, GraphQL, and MCP   |
-| `@aphexcms/postgresql-adapter` | PostgreSQL and PGlite database adapters                  |
-| `@aphexcms/sqlite-adapter`     | SQLite and Turso/libSQL database adapters                |
-| `@aphexcms/storage-s3`         | S3-compatible object storage                             |
-| `@aphexcms/nodemailer-adapter` | SMTP email, including a Mailpit development helper       |
-| `@aphexcms/resend-adapter`     | Resend email for production                              |
-| `@aphexcms/ai-openai`          | OpenAI-compatible model backend for the Studio assistant |
-| `@aphexcms/visual-editing`     | Live preview, stega helpers, and click-to-edit overlays  |
-| `@aphexcms/plugin-forms`       | Editor-composed forms, submissions, and notifications    |
-| `@aphexcms/plugin-seo`         | SEO fields, previews, and metadata generation            |
-| `@aphexcms/ui`                 | Shared shadcn-svelte component library                   |
-| `create-aphex`                 | Project scaffolder used by `pnpm create aphex`           |
+| Package                           | Purpose                                                                |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| `@aphexcms/cms-core`              | Content engine, Studio, API handlers, GraphQL, and MCP                 |
+| `@aphexcms/postgresql-adapter`    | PostgreSQL and PGlite database adapters                                |
+| `@aphexcms/sqlite-adapter`        | SQLite and Turso/libSQL database adapters                              |
+| `@aphexcms/storage-s3`            | S3-compatible object storage                                           |
+| `@aphexcms/nodemailer-adapter`    | SMTP email, including a Mailpit development helper                     |
+| `@aphexcms/resend-adapter`        | Resend email for production                                            |
+| `@aphexcms/auth`                  | Sign-in, roles and API keys, built on Better Auth                      |
+| `@aphexcms/redis-adapter`         | A cache and rate limits shared by every instance                       |
+| `@aphexcms/ai-openai`             | OpenAI-compatible models for the admin assistant                       |
+| `@aphexcms/ai-anthropic`          | Claude for the admin assistant                                         |
+| `@aphexcms/ai-ollama`             | Local models for the admin assistant                                   |
+| `@aphexcms/visual-editing`        | Live preview, stega helpers, and click-to-edit overlays                |
+| `@aphexcms/plugin-forms`          | Editor-composed forms, submissions, and notifications                  |
+| `@aphexcms/plugin-seo`            | SEO fields, previews, and metadata generation                          |
+| `@aphexcms/plugin-redirects`      | Old addresses keep working when a page moves                           |
+| `@aphexcms/plugin-phosphor-icons` | An icon field with a searchable picker                                 |
+| `@aphexcms/plugin-color-picker`   | A colour field                                                         |
+| `@aphexcms/ui`                    | Shared shadcn-svelte component library                                 |
+| `create-aphex`                    | `pnpm create aphex`: new projects, and adding Aphex to an app you have |
 
 ## Documentation
 
 - [Getting started](https://docs.getaphex.com/getting-started)
-- [Schemas](https://docs.getaphex.com/schemas) — fields, validation, hooks, conditional fields
-- [APIs](https://docs.getaphex.com/local-api) — Local API, HTTP, GraphQL, MCP
+- [Add to an existing app](https://docs.getaphex.com/add-to-existing-app)
+- [What's new in Aphex 2](https://docs.getaphex.com/whats-new)
+- [Schemas](https://docs.getaphex.com/schemas): fields, validation, hooks, conditional fields
+- [APIs](https://docs.getaphex.com/local-api): Local API, HTTP, GraphQL, MCP
 - [Visual editing](https://docs.getaphex.com/visual-editing)
 - [Events and jobs](https://docs.getaphex.com/events-and-jobs)
-- [Deployment](https://docs.getaphex.com/deployment) — Docker, Railway, Render, Coolify/Dokploy
+- [Deployment](https://docs.getaphex.com/deployment): Docker, Railway, Render, Coolify/Dokploy
 
 The docs also publish an [llms.txt](https://docs.getaphex.com/llms.txt) and a Markdown
 version of every page.

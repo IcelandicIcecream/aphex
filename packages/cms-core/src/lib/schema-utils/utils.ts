@@ -1,5 +1,4 @@
 import type { SchemaType, SearchFieldConfig, TypeReference } from '../types/schemas';
-import { readPath } from '../utils/preview';
 
 /** Field types treated as free text for the purposes of `searchableFields`. */
 const SEARCHABLE_FIELD_TYPES = new Set(['string', 'text', 'slug', 'url']);
@@ -86,6 +85,11 @@ export function resolveSearchPaths(schema: Pick<SchemaType, 'search' | 'preview'
 /**
  * Flatten the given dot-paths off a document's data into a single normalized
  * string — the value stored in `search_text` and indexed for full-text search.
+ *
+ * A path reads through lists: `tags` indexes every tag, and `scores.feedback`
+ * the feedback of every item in `scores`. What a path ends on counts when it's
+ * text, a number or a boolean; an object (a whole array item, an image) adds
+ * nothing, so name the field inside it instead.
  */
 export function buildSearchText(
 	paths: string[],
@@ -94,15 +98,39 @@ export function buildSearchText(
 	if (!data) return '';
 	const parts: string[] = [];
 	for (const path of paths) {
-		const value = readPath(data, path);
-		if (typeof value === 'string') {
-			const trimmed = value.trim();
-			if (trimmed) parts.push(trimmed);
-		} else if (typeof value === 'number' || typeof value === 'boolean') {
-			parts.push(String(value));
+		for (const value of searchValues(data, path)) {
+			if (typeof value === 'string') {
+				const trimmed = value.trim();
+				if (trimmed) parts.push(trimmed);
+			} else if (typeof value === 'number' || typeof value === 'boolean') {
+				parts.push(String(value));
+			}
 		}
 	}
 	return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Every value a search path reaches. Like `readPath`, but a list met on the
+ * way, or at the end, stands for each of its items rather than for itself.
+ */
+function searchValues(data: unknown, path: string): unknown[] {
+	let current: unknown[] = [data];
+	for (const segment of path.split('.')) {
+		const next: unknown[] = [];
+		for (const value of spread(current)) {
+			if (typeof value === 'object' && value !== null && segment in value) {
+				next.push(Reflect.get(value, segment));
+			}
+		}
+		current = next;
+	}
+	return spread(current);
+}
+
+/** Lists replaced by their items, nested lists included. */
+function spread(values: unknown[]): unknown[] {
+	return values.flatMap((value) => (Array.isArray(value) ? spread(value) : [value]));
 }
 
 /**
@@ -126,7 +154,9 @@ export function getArrayTypes(
 				type: 'object',
 				name: schemaName,
 				title: item.title || item.name || item.type,
+				description: item.description,
 				fields: item.fields,
+				fieldsets: item.fieldsets,
 				icon: item.icon,
 				preview: item.preview
 			});
@@ -134,7 +164,10 @@ export function getArrayTypes(
 			// Look it up in the schema registry
 			const schema = schemas.find((s) => s.name === item.type);
 			if (schema) {
-				availableTypes.push(schema);
+				// A reference may describe the type for this array (the insert menu shows it).
+				availableTypes.push(
+					item.description ? { ...schema, description: item.description } : schema
+				);
 			}
 		}
 	});

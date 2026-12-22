@@ -11,22 +11,25 @@ built-in: the engine ships the primitives, SEO composes on top of them.
 pnpm add @aphexcms/plugin-seo
 ```
 
-Register it once in your client-safe plugin registry (`src/lib/plugins.ts`):
+List it once, in `plugins` in `src/lib/aphex.client.ts`. The admin reads it there, and `aphex.config.ts` reads it from that file (`client: aphexClient`), so the engine and the admin both run it:
 
-```ts
+```ts title="src/lib/aphex.client.ts"
 import { seoPlugin } from '@aphexcms/plugin-seo';
 
-export const plugins = [
-	seoPlugin({
-		collections: ['blog_post', 'author'] // auto-enable SEO on these document types
-	})
-];
+export const aphexClient: AphexClientConfig = {
+	schemas: schemaTypes,
+	plugins: [
+		seoPlugin({
+			collections: ['blog_post', 'author'] // auto-enable SEO on these document types
+		})
+	],
+	adminAuthClient
+};
 ```
 
-Because this plugin contributes an `aphex/schema/transform` part (when
-`collections` is set), it must be registered on **both** planes — the client
-registry above **and** `aphex.config.ts`, which both import `src/lib/plugins.ts`.
-See the [Plugins guide](https://aphexcms.com/docs/plugins) for the two-plane rule.
+The engine needs its schema transform and the admin its fields and tools, which is why one list
+serves both. These options load in the browser too, so keep keys out of them: see the
+[Plugins guide](https://aphexcms.com/docs/plugins).
 
 ## What you get
 
@@ -39,8 +42,9 @@ Registering the plugin adds, per configured collection:
 - A **live search preview** (the `seo-preview` widget) — a Google-style result
   card that updates as you type.
 - A **✨ Generate SEO** document action that auto-fills meta from the document.
-- An **SEO** admin tool (audit) that scores documents on title, description, and
-  social image.
+- An **SEO** dashboard that checks every page for missing, long and duplicate
+  titles and descriptions, images without alt text, and share images, and lists
+  what to fix first.
 
 ## Enabling SEO on a document
 
@@ -140,6 +144,61 @@ document's own title / excerpt / cover image.
 }
 ```
 
+## Page head tags
+
+`resolveSeo` gives a page everything its `<head>` needs, with the same fallbacks the
+admin's search preview uses (SEO field, then the document's own title, excerpt and
+picture). `<SeoHead>` writes the tags:
+
+```ts
+// +page.server.ts
+import { resolveSeo } from '@aphexcms/plugin-seo/head';
+
+const seo = resolveSeo(post, { url, siteName: 'Lily’s Bakery', typeName: 'post', type: 'article' });
+```
+
+```svelte
+<script lang="ts">
+	import { SeoHead } from '@aphexcms/plugin-seo';
+	let { data } = $props();
+</script>
+
+<SeoHead meta={data.seo} />
+```
+
+It returns `{ title, headline, description, canonical, robots, type, siteName, image }`:
+the canonical is the page's address without its query, `robots` is `noindex` for a
+page hidden from search, and `image` is absolute with its size. Pass `canonical`,
+`titleTemplate` or `fallbackImage` (the site's logo) to change those.
+
+## IndexNow
+
+Tell Bing (and Yandex, Seznam, Naver) the moment a page is published, instead of
+waiting for a crawl. Google doesn't use IndexNow; it reads your sitemap.
+
+```ts
+seoPlugin({
+	collections: ['page', 'post'],
+	indexNow: {
+		key: env.INDEXNOW_KEY, // 8 to 128 letters, digits and dashes
+		siteUrl: () => 'https://www.example.com'
+	}
+});
+```
+
+Serve the key so search engines can check it:
+
+```ts
+// src/routes/indexnow.txt/+server.ts
+import { indexNowKeyResponse } from '@aphexcms/plugin-seo';
+export const GET = () => indexNowKeyResponse(env.INDEXNOW_KEY);
+```
+
+It runs as an event consumer, so it never slows a publish and retries when
+IndexNow is busy. It sends the address from `generateURL`; pass `paths` to add
+pages that list the document (a blog's index). Nothing is sent for a page hidden
+from search or for a site that isn't on https.
+
 ## Reading it on the frontend
 
 Resolve meta with the same precedence the plugin uses — explicit override first,
@@ -171,18 +230,18 @@ Pass your plugin registry as the third argument:
 
 ```jsonc
 // package.json
-"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/plugins.ts"
+"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts"
 ```
 
 The `aphex()` Vite plugin does this automatically in dev (it passes
-`src/lib/plugins.ts` by default). Without the plugins argument, a `{ type: 'seo' }`
+`src/lib/aphex.client.ts`, or `src/lib/plugins.ts` when an app has one). Without the plugins argument, a `{ type: 'seo' }`
 field generates as `unknown`.
 
 ## Exports
 
 | Import                           | From                          | What                                      |
 | -------------------------------- | ----------------------------- | ----------------------------------------- |
-| `seoPlugin(options)`             | `@aphexcms/plugin-seo`        | The plugin (register in `plugins.ts`)     |
+| `seoPlugin(options)`             | `@aphexcms/plugin-seo`        | The plugin (list in `aphex.client.ts`)    |
 | `SeoPluginOptions`               | `@aphexcms/plugin-seo`        | Options type                              |
 | `seoField(group?)`               | `@aphexcms/plugin-seo/schema` | The reusable SEO object field             |
 | `injectSeoField(schema, group?)` | `@aphexcms/plugin-seo/schema` | Idempotent injector transform             |

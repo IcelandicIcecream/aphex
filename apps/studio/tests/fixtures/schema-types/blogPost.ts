@@ -113,7 +113,7 @@ const blogPost: SchemaType = {
 			description: 'Topics this post belongs to',
 			of: [{ type: 'reference', to: [{ type: 'tag' }] }]
 		}
-		// SEO is auto-injected by seoPlugin({ collections: [...] }) in plugins.ts.
+		// SEO is auto-injected by seoPlugin({ collections: [...] }) in aphex.client.ts.
 	]
 };
 

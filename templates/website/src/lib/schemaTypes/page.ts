@@ -13,7 +13,7 @@ import { layoutBlocks } from './objects/blocks.js';
  * route.
  *
  * The page whose slug is `home` is served at `/` — see `(site)/+page.server.ts`.
- * SEO fields are injected by `seoPlugin({ collections: [...] })` in `plugins.ts`,
+ * SEO fields are injected by `seoPlugin({ collections: [...] })` in `aphex.client.ts`,
  * not declared here.
  */
 const pageType = defineType({

@@ -15,3 +15,12 @@ export function pluralize(word: string): string {
 
 	return word + 's';
 }
+
+/**
+ * A document type's title made plural for a list ("Page" → "Pages"). A title that
+ * already ends in "s" is taken as plural and kept: types moved from Sanity are often
+ * titled "Pages" or "Artists", which `pluralize` would make "Pageses".
+ */
+export function pluralTitle(title: string): string {
+	return /s$/i.test(title) ? title : pluralize(title);
+}

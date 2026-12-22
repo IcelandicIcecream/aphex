@@ -15,7 +15,7 @@ import {
 	unique
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import type { AssetMetadata } from '@aphexcms/cms-core/server';
+import type { AssetMetadata, FocalPoint } from '@aphexcms/cms-core/server';
 
 /**
  * Every timestamp column is `timestamptz`.
@@ -290,6 +290,8 @@ export const assets = pgTable(
 		description: text('description'),
 		alt: text('alt'),
 		creditLine: text('credit_line'),
+		// Where the image's focus is, set by an editor: fractions from the top left.
+		focalPoint: jsonb('focal_point').$type<FocalPoint>(),
 		// User tracking (no FK - references user in app layer)
 		createdBy: text('created_by'), // User ID who uploaded this asset
 		updatedBy: text('updated_by'), // User ID who last updated this asset
@@ -645,6 +647,9 @@ export const userProfiles = pgTable('cms_user_profiles', {
 		includeChildOrganizations?: boolean;
 		[key: string]: any;
 	}>(),
+	// Set by a super admin in God Mode: a blocked account can't sign in or act.
+	blockedAt: timestamp('blocked_at', { withTimezone: true }),
+	blockedReason: text('blocked_reason'),
 	createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 });

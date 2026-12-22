@@ -10,11 +10,17 @@ What's in the box:
   a live-preview URL.
 - **`siteSettings`** — a singleton for the site name, description, logo and favicon.
 - **A public site** at `/` and `/[slug]`, reading content through the Local API with
-  no HTTP round-trip.
+  no HTTP round-trip. `siteContext(locals)` picks the organization it shows: the
+  oldest, the one the site was set up with.
 - **Example content**, created on first run so the studio isn't empty.
 
 Delete `src/lib/schemaTypes/` and `src/routes/(site)/` once your own model exists —
 nothing else depends on them.
+
+**Which template?** This is the skeleton, the equivalent of Payload's blank template.
+For a page builder with a blog to build on, take
+[`website`](https://github.com/IcelandicIcecream/aphex-website)
+(`pnpm create aphex my-site --template website`).
 
 > This directory is mirrored to [**IcelandicIcecream/aphex-base**](https://github.com/IcelandicIcecream/aphex-base) on every change, so you can clone it directly as a standalone project:
 >
@@ -23,7 +29,7 @@ nothing else depends on them.
 > cd my-app && pnpm install
 > ```
 >
-> Or scaffold via the CLI: `pnpm aphex create`.
+> Or scaffold via the CLI: `pnpm create aphex my-app`.
 
 ## Deploy
 
@@ -56,7 +62,7 @@ about email, backups and custom domains — are at
 
 **Two things to do the moment it goes live**, however you deployed:
 
-1. **Sign up at `/login`.** The first account to sign up becomes super admin. On a
+1. **Sign up at `/admin/login`.** The first account to sign up becomes super admin. On a
    public URL that is a race, so either do it immediately or set
    `APHEX_BOOTSTRAP_EMAIL` to your address before deploying, which restricts the
    claim to you.
@@ -104,9 +110,14 @@ shown by Vite. Use `pnpm dev --host` only when you intentionally want LAN or tun
 
 ### 4. First Login
 
-1. Go to `/login` at the URL Vite printed
+1. Go to `/admin/login` at the URL Vite printed
 2. Sign up with your email and password — the first user automatically becomes the super admin with a default organization
-3. Access God Mode at `/god-mode` for instance-level administration
+3. Access God Mode at `/admin/god-mode` for instance-level administration
+
+Organizations: the site shows the first one. Anyone can be invited to it, and a super
+admin can create more (God Mode decides whether others may). Building one site, and
+want no second organization? Uncomment `allowOrganizationCreation: false` in
+`aphex.config.ts`: the admin stops offering it and the API refuses it.
 
 ## Defining Content Schemas
 
@@ -221,15 +232,15 @@ APHEX_DB_AUTO_MIGRATE=false
 │   │   │   ├── auth/         # Authentication (Better Auth)
 │   │   │   ├── db/           # Database connection and schema
 │   │   │   ├── email/        # Email templates and adapter
-│   │   │   ├── services/     # Business logic
+│   │   │   ├── seed/         # First-run example content
 │   │   │   └── storage/      # File storage adapter
 │   │   ├── schemaTypes/      # Your content type definitions
-│   │   └── utils/            # Utility functions
+│   │   ├── utils/            # Utility functions
+│   │   └── aphex.client.ts   # The admin's browser config: schemas, plugins, sidebar
 │   └── routes/
-│       ├── (protected)/admin/ # Admin panel
-│       ├── api/               # API endpoints
-│       ├── god-mode/          # Super admin panel
-│       └── login/             # Authentication
+│       ├── (site)/            # The public site
+│       └── admin/[...path]/   # The admin. Core draws it, and the sign-in pages, God Mode,
+│                              # /api, /media and /mcp; don't edit these two files
 ├── aphex.config.ts            # CMS configuration
 ├── drizzle/                   # Database migrations
 └── docker-compose.yml         # PostgreSQL setup

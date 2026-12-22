@@ -18,4 +18,10 @@ export interface UserProfileAdapter {
 		userId: string,
 		preferences: Partial<UserSessionPreferences>
 	): Promise<void>;
+	/**
+	 * Block an account (`{ reason }`) or lift the block (`null`). False when the
+	 * account has no profile. Enforcing it is the auth provider's job: it refuses new
+	 * sessions and every credential acting for a blocked account.
+	 */
+	setUserBlocked(userId: string, block: { reason: string | null } | null): Promise<boolean>;
 }

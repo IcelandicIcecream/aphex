@@ -1,0 +1,246 @@
+/*
+ * The app's own public pages (landing, /welcome) wear the Aphex family's "warm
+ * studio" system, as getaphex.com and invoiceau do: warm paper, near-black ink,
+ * one orange; Geist set tight; pill buttons; ink-bordered frames with hard offset
+ * shadows. Scoped to `.app`, so the admin keeps Aphex's UI and sites wear their
+ * own theme. Token names match invoiceau's app.css.
+ */
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+.app {
+	--paper: #fbfaf7;
+	--ink: #111111;
+	--line: #e0dbd2;
+	--brand: #ff7a22;
+	--brand-tint: #ffb27a;
+	--stone: #eeebe5;
+	--muted: #6b6560;
+	--card: #ffffff;
+	--sans: 'Geist Variable', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+	--mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+	/* Type roles, as aphex-web's and invoiceau's. */
+	--fs-display: clamp(3rem, 4.4vw, 5.25rem);
+	--fs-title: clamp(2.25rem, 3.4vw, 3.5rem);
+	--fs-lede: 1.125rem;
+	--fs-body: 1.0625rem;
+	--fs-small: 0.9375rem;
+	--fs-label: 0.875rem;
+	--measure: 40rem;
+
+	color-scheme: light;
+	min-height: 100vh;
+	display: flex;
+	flex-direction: column;
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--sans);
+	font-size: var(--fs-body);
+	line-height: 1.65;
+	-webkit-font-smoothing: antialiased;
+}
+body:has(.app) {
+	background: #fbfaf7;
+}
+.app *,
+.app *::before,
+.app *::after {
+	box-sizing: border-box;
+}
+.app :where(h1, h2, h3, p, ul, ol, figure) {
+	margin: 0;
+}
+.app :where(ul, ol) {
+	padding: 0;
+	list-style: none;
+}
+.app :where(a) {
+	color: inherit;
+}
+.app :focus-visible {
+	outline: 3px solid color-mix(in srgb, var(--brand) 45%, transparent);
+	outline-offset: 2px;
+}
+
+/* The one layout primitive: a centred column with a responsive gutter. */
+.app .container {
+	width: 100%;
+	max-width: 84rem;
+	margin-inline: auto;
+	padding-inline: 1.5rem;
+}
+@media (min-width: 48rem) {
+	.app .container {
+		padding-inline: 2rem;
+	}
+}
+.app .section-y {
+	padding-block: 5rem;
+}
+@media (min-width: 48rem) {
+	.app .section-y {
+		padding-block: 7rem;
+	}
+}
+
+.app .text-display {
+	font-size: var(--fs-display);
+	line-height: 0.92;
+	letter-spacing: -0.035em;
+	font-weight: 700;
+	text-wrap: balance;
+}
+.app .text-title {
+	font-size: var(--fs-title);
+	line-height: 1;
+	letter-spacing: -0.03em;
+	font-weight: 700;
+	text-wrap: balance;
+}
+.app .text-heading {
+	font-size: 1.5rem;
+	line-height: 1.2;
+	letter-spacing: -0.02em;
+	font-weight: 600;
+}
+.app .text-lede {
+	font-size: var(--fs-lede);
+	line-height: 1.6;
+	max-width: var(--measure);
+	color: var(--muted);
+}
+.app .text-small {
+	font-size: var(--fs-small);
+	line-height: 1.55;
+}
+.app .text-label {
+	font-size: var(--fs-label);
+	line-height: 1.4;
+	font-weight: 600;
+}
+.app .text-caption {
+	font-size: 0.8125rem;
+	line-height: 1.5;
+	color: var(--muted);
+}
+.app .label-caps {
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+.app .mono {
+	font-family: var(--mono);
+	font-size: 0.75rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+.app .brand {
+	color: var(--brand);
+}
+
+/* Pill buttons: ink, brand orange, or outlined. */
+.app .pill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	height: 3.25rem;
+	padding-inline: 1.75rem;
+	border-radius: 9999px;
+	border: 2px solid transparent;
+	background: var(--ink);
+	color: var(--paper);
+	font: inherit;
+	font-weight: 700;
+	font-size: 0.95rem;
+	letter-spacing: 0.01em;
+	text-decoration: none;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		transform 160ms ease,
+		background-color 160ms ease;
+}
+.app .pill:hover {
+	transform: translateY(-2px);
+}
+.app .pill:active {
+	transform: scale(0.98);
+}
+.app .pill.orange {
+	background: var(--brand);
+	color: #fff;
+}
+.app .pill.outline {
+	background: transparent;
+	color: var(--ink);
+	border-color: var(--ink);
+}
+.app .pill.small {
+	height: 2.75rem;
+	padding-inline: 1.25rem;
+}
+.app .pill:disabled {
+	opacity: 0.6;
+	cursor: progress;
+	transform: none;
+}
+
+/* An ink-bordered frame with a hard offset shadow: forms, featured panels. */
+.app .frame {
+	border: 2px solid var(--ink);
+	border-radius: 2rem;
+	background: var(--card);
+	box-shadow: 0 24px 50px -24px rgb(17 17 17 / 0.35);
+}
+.app .frame-hard {
+	border: 2px solid var(--ink);
+	border-radius: 1.5rem;
+	background: var(--card);
+	box-shadow: 6px 6px 0 var(--ink);
+}
+
+/* Inputs: hairline, the same height as a button. */
+.app .input {
+	width: 100%;
+	height: 3rem;
+	padding-inline: 0.85rem;
+	border: 1px solid var(--line);
+	border-radius: 0.75rem;
+	background: var(--card);
+	color: var(--ink);
+	font: inherit;
+	font-size: var(--fs-body);
+}
+.app .input::placeholder {
+	color: var(--muted);
+}
+.app .input:focus-visible {
+	border-color: var(--ink);
+	outline: 2px solid color-mix(in srgb, var(--brand) 40%, transparent);
+	outline-offset: 0;
+}
+.app .input[aria-invalid='true'] {
+	border-color: #dc2626;
+}
+.app .problem {
+	color: #b91c1c;
+	font-size: 0.8125rem;
+	font-weight: 600;
+}
+
+/* The dark band: the footer, and anything else that's ink whatever the page is. */
+.app .dark {
+	--paper: #111111;
+	--ink: #fbfaf7;
+	--line: rgb(255 255 255 / 0.14);
+	--muted: rgb(251 250 247 / 0.6);
+	--card: #1b1a17;
+	--brand: #ff8a3d;
+	background: #111111;
+	color: #fbfaf7;
+	color-scheme: dark;
+}

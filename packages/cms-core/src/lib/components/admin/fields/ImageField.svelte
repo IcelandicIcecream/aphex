@@ -1,8 +1,18 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { Button } from '@aphexcms/ui/shadcn/button';
-	import { Upload, Image as ImageIcon, FileImage, Download, Copy, CircleX } from '@lucide/svelte';
-	import type { ImageValue } from '../../../types/asset';
+	import {
+		Upload,
+		Image as ImageIcon,
+		FileImage,
+		Download,
+		Copy,
+		CircleX,
+		Crosshair,
+		Plus
+	} from '@lucide/svelte';
+	import type { FocalPoint, ImageValue } from '../../../types/asset';
+	import { announceAssetChange } from '../../../preview/asset-changes';
 	import type { ImageField as ImageFieldType } from '../../../types/schemas';
 	import { assets } from '../../../api/assets';
 	import { ApiError } from '../../../api/client';
@@ -19,6 +29,7 @@
 	import elementEvents from '../../../utils/element-events';
 	import { copyUrlToClipboard, downloadFile } from '../../../utils/asset-actions';
 	import AssetBrowserModal from '../AssetBrowserModal.svelte';
+	import FocalPointDialog from '../FocalPointDialog.svelte';
 	import { Input } from '@aphexcms/ui/shadcn/input';
 	import { usePermissions } from '../../../permissions-context.svelte';
 	import AssetImage from '../AssetImage.svelte';
@@ -257,6 +268,7 @@
 			// reads on the server as "leave it alone", so clearing the default alt
 			// text would silently do nothing.
 			await assets.update(assetId, { alt: alt || null });
+			announceAssetChange({ id: assetId, alt: alt || null });
 		} catch {
 			toast.error('Failed to save alt text');
 		}
@@ -301,6 +313,33 @@
 	$effect(() => {
 		if (value?.alt) showOverride = true;
 	});
+
+	// The focal point: the part of the photo that matters, kept in view wherever
+	// the site crops it. Stored on the image, like the default alt text, so it
+	// applies everywhere the photo is used. Set in a dialog, for `hotspot: true` fields.
+	const focalPoint = $derived<FocalPoint | null>(assetData?.focalPoint ?? null);
+	const canSetFocus = $derived(
+		field.hotspot === true &&
+			!isReadOnly &&
+			!!previewUrl &&
+			typeof assetData?.mimeType === 'string' &&
+			assetData.mimeType.startsWith('image/')
+	);
+	let showFocalDialog = $state(false);
+
+	/** Saves the point on the image. Throws when it fails, so the dialog stays open. */
+	async function saveFocalPoint(point: FocalPoint | null) {
+		const assetId = value?.asset?._ref;
+		if (!assetId) return;
+		const result = await assets.update(assetId, { focalPoint: point }).catch(() => null);
+		if (!result?.success) {
+			toast.error('Couldn’t save the focal point');
+			throw new Error('Focal point not saved');
+		}
+		// The image may have been replaced while this was saving.
+		if (assetData?.id === assetId) assetData = { ...assetData, focalPoint: point };
+		announceAssetChange({ id: assetId, focalPoint: point });
+	}
 
 	// Download image
 	function downloadImage() {
@@ -398,7 +437,7 @@
 						<DropdownMenuGroup>
 							<DropdownMenuItem onclick={openFileDialog} disabled={isUploading}>
 								<Upload size={16} />
-								Replace
+								Upload
 							</DropdownMenuItem>
 							<DropdownMenuItem
 								onclick={() => {
@@ -407,7 +446,7 @@
 								disabled={isUploading}
 							>
 								<ImageIcon size={16} />
-								Browse media
+								Replace
 							</DropdownMenuItem>
 						</DropdownMenuGroup>
 						<DropdownMenuSeparator />
@@ -417,7 +456,7 @@
 							class="text-destructive focus:text-destructive"
 						>
 							<CircleX size={16} />
-							Clear field
+							Remove
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
@@ -447,13 +486,41 @@
 		<!-- Image preview with controls -->
 		<div class="border-border overflow-hidden rounded-md border {validationClasses}">
 			<div class="group relative">
-				<!-- Image preview (Sanity-style aspect ratio ~2.75:1) -->
-				<div class="bg-muted flex items-center justify-center" style="aspect-ratio: 2.75 / 1;">
+				<!-- Image preview: a fixed height rather than an aspect ratio, so a small
+				     or square image (a logo, an icon) isn't stretched into a huge, mostly
+				     empty box on a wide panel. -->
+				<div class="bg-muted flex items-center justify-center" style="height: 260px;">
 					{#if loadingAsset}
 						<div class="text-muted-foreground flex flex-col items-center gap-2">
 							<div class="border-primary h-8 w-8 animate-spin rounded-full border-b-2"></div>
 							<span class="text-sm">Loading image...</span>
 						</div>
+					{:else if previewUrl && canSetFocus}
+						<!-- Sized to the photo itself, so the point sits where it is in the photo,
+						     not in the grey box around it. A click opens the editor. -->
+						<button
+							type="button"
+							class="focus-visible:ring-ring relative max-h-full max-w-full cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+							aria-label="Edit the focal point"
+							title="Edit the focal point"
+							onclick={() => (showFocalDialog = true)}
+						>
+							<AssetImage
+								src={previewUrl}
+								alt={value?.alt || assetData?.alt || 'Uploaded image'}
+								mimeType={assetData?.mimeType}
+								class="block max-h-[260px] max-w-full object-contain"
+								loading="lazy"
+							/>
+							{#if focalPoint}
+								<span
+									class="pointer-events-none absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-black shadow-[0_0_0_1px_rgba(0,0,0,0.35),0_1px_4px_rgba(0,0,0,0.4)]"
+									style="left: {focalPoint.x * 100}%; top: {focalPoint.y * 100}%;"
+								>
+									<Plus size={12} />
+								</span>
+							{/if}
+						</button>
 					{:else if previewUrl}
 						<AssetImage
 							src={previewUrl}
@@ -473,54 +540,84 @@
 
 				<!-- Overlay controls (hidden for read-only) -->
 				{#if !isReadOnly}
-					<div class="absolute inset-2 flex items-start justify-end gap-2">
-						<DropdownMenu>
-							<DropdownMenuTrigger>
-								<Button variant="secondary" size="icon" class="h-8 w-8">
-									<Ellipsis size={16} />
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" class="!z-[9999]">
-								<DropdownMenuGroup>
-									<DropdownMenuItem onclick={openFileDialog} disabled={isUploading}>
-										<Upload size={16} />
-										Upload
-									</DropdownMenuItem>
+					<div class="pointer-events-none absolute inset-2 flex items-start justify-end gap-2">
+						<div class="pointer-events-auto">
+							<DropdownMenu>
+								<DropdownMenuTrigger>
+									<Button variant="secondary" size="icon" class="h-8 w-8">
+										<Ellipsis size={16} />
+									</Button>
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end" class="!z-[9999]">
+									<DropdownMenuGroup>
+										<DropdownMenuItem onclick={openFileDialog} disabled={isUploading}>
+											<Upload size={16} />
+											Upload
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											onclick={() => {
+												showAssetBrowser = true;
+											}}
+											disabled={isUploading}
+										>
+											<ImageIcon size={16} />
+											Replace
+										</DropdownMenuItem>
+									</DropdownMenuGroup>
+									{#if canSetFocus}
+										<DropdownMenuSeparator />
+										<DropdownMenuItem onclick={() => (showFocalDialog = true)}>
+											<Crosshair size={16} />
+											Edit focal point
+										</DropdownMenuItem>
+									{/if}
+									<DropdownMenuSeparator />
+									<DropdownMenuGroup>
+										<DropdownMenuItem onclick={downloadImage} disabled={!previewUrl}>
+											<Download size={16} />
+											Download
+										</DropdownMenuItem>
+										<DropdownMenuItem onclick={copyUrl} disabled={!previewUrl}>
+											<Copy size={16} />
+											Copy URL
+										</DropdownMenuItem>
+									</DropdownMenuGroup>
+									<DropdownMenuSeparator />
 									<DropdownMenuItem
-										onclick={() => {
-											showAssetBrowser = true;
-										}}
+										onclick={removeImage}
 										disabled={isUploading}
+										class="text-destructive focus:text-destructive"
 									>
-										<ImageIcon size={16} />
-										Browse media
+										<CircleX size={16} />
+										Remove
 									</DropdownMenuItem>
-								</DropdownMenuGroup>
-								<DropdownMenuSeparator />
-								<DropdownMenuGroup>
-									<DropdownMenuItem onclick={downloadImage} disabled={!previewUrl}>
-										<Download size={16} />
-										Download
-									</DropdownMenuItem>
-									<DropdownMenuItem onclick={copyUrl} disabled={!previewUrl}>
-										<Copy size={16} />
-										Copy URL
-									</DropdownMenuItem>
-								</DropdownMenuGroup>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem
-									onclick={removeImage}
-									disabled={isUploading}
-									class="text-destructive focus:text-destructive"
-								>
-									<CircleX size={16} />
-									Clear field
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
+								</DropdownMenuContent>
+							</DropdownMenu>
+						</div>
 					</div>
 				{/if}
 			</div>
+
+			{#if canSetFocus}
+				<div
+					class="border-border text-muted-foreground flex items-center justify-between gap-3 border-t px-3 py-2 text-xs"
+				>
+					<span>
+						{focalPoint
+							? `Focal point ${Math.round(focalPoint.x * 100)}% across, ${Math.round(focalPoint.y * 100)}% down: kept in view wherever the photo is cropped.`
+							: 'No focal point: crops keep the centre.'}
+					</span>
+					<Button
+						variant="outline"
+						size="sm"
+						class="h-7 shrink-0 text-xs"
+						onclick={() => (showFocalDialog = true)}
+					>
+						<Crosshair size={14} class="mr-1.5" />
+						Edit focal point
+					</Button>
+				</div>
+			{/if}
 
 			<!-- Alt text — asset-level default + optional per-placement override -->
 			<div class="border-border space-y-2 border-t p-3">
@@ -641,6 +738,16 @@
 <!-- Error display -->
 {#if uploadError}
 	<p class="text-destructive mt-2 text-sm">{uploadError}</p>
+{/if}
+
+{#if canSetFocus && previewUrl}
+	<FocalPointDialog
+		bind:open={showFocalDialog}
+		src={previewUrl}
+		filename={displayName}
+		value={focalPoint}
+		onApply={saveFocalPoint}
+	/>
 {/if}
 
 <!-- Asset Browser Modal -->

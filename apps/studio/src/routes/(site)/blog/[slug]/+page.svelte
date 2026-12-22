@@ -108,6 +108,7 @@
 				value={post.coverImage}
 				alt={ve.encode(coverAlt, { field: 'coverImage' })}
 				sizes="(max-width: 640px) calc(100vw - 2.5rem), (max-width: 60rem) 100vw, 960px"
+				crop="square"
 				priority
 			/>
 		</figure>
@@ -257,13 +258,6 @@
 		overflow: hidden;
 		background: var(--rule-soft);
 	}
-	/* :global — <Image> renders the <img>, so it carries no scoping class. */
-	.cover :global(img) {
-		width: 100%;
-		max-height: 32rem;
-		object-fit: cover;
-		display: block;
-	}
 
 	.empty-body {
 		margin-top: 3.25rem;
@@ -289,6 +283,7 @@
 			transform: none;
 			border-radius: 10px;
 		}
+
 		.lead {
 			font-size: 1.18rem;
 		}

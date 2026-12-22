@@ -1,3 +1,5 @@
+import type { FocalPoint } from '../image/types';
+
 // Asset URL injection — the single source of truth for "make a document's images
 // renderable". Aphex asset URLs aren't derivable from the `_ref` alone, so before a
 // document can be rendered (server-side on a public route, or client-side in the live
@@ -33,6 +35,10 @@ export interface ResolvedAsset {
 	 * case `<Image>` renders a plain `src` and behaves exactly as before.
 	 */
 	srcset?: string;
+	/** The image's own focal point, when an editor set one. */
+	focalPoint?: FocalPoint;
+	/** The site's named crops, carried on every image so `<Image crop>` can find them. */
+	crops?: Record<string, { width: number; height: number }>;
 }
 
 /**
@@ -77,6 +83,8 @@ export function injectAssetData(
 				width?: number;
 				height?: number;
 				srcset?: string;
+				focalPoint?: FocalPoint;
+				crops?: Record<string, { width: number; height: number }>;
 		  }
 		| undefined;
 	if (asset && typeof asset === 'object' && typeof asset._ref === 'string') {
@@ -87,6 +95,9 @@ export function injectAssetData(
 			if (hit.width != null) asset.width = hit.width;
 			if (hit.height != null) asset.height = hit.height;
 			if (hit.srcset) asset.srcset = hit.srcset;
+			if (hit.focalPoint) asset.focalPoint = hit.focalPoint;
+			else delete asset.focalPoint;
+			if (hit.crops) asset.crops = hit.crops;
 		}
 	}
 	for (const key in obj) injectAssetData(obj[key], resolved);

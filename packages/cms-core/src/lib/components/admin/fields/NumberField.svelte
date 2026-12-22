@@ -29,8 +29,13 @@
 	const sliderMax = $derived(field.max ?? 100);
 	const sliderStep = $derived(field.step ?? 1);
 	const unit = $derived(field.options?.unit ?? '');
-	// The slider always needs a concrete position; fall back to the min when unset.
-	const sliderValue = $derived(value ?? sliderMin);
+	// The slider always needs a concrete position. Unset, it sits at the field's
+	// default rather than the min: a voice with no stability saved is played at
+	// its 0.5 default, so a slider parked at 0 shows a value nobody chose, and
+	// nudging it from there saves something near 0. A function initialValue
+	// can't be read here, so that case still falls back to the min.
+	const unsetAt = $derived(typeof field.initialValue === 'number' ? field.initialValue : sliderMin);
+	const sliderValue = $derived(value ?? unsetAt);
 
 	// Convert value to string for input, handle null/undefined
 	let inputValue = $derived(value?.toString() || '');
@@ -97,6 +102,7 @@
 				min={sliderMin}
 				max={sliderMax}
 				step={sliderStep}
+				placeholder={value == null ? String(unsetAt) : undefined}
 				value={inputValue}
 				oninput={handleInput}
 				onkeydown={handleKeydown}
@@ -115,7 +121,7 @@
 		step={field.step ?? 'any'}
 		min={field.min}
 		max={field.max}
-		placeholder={field.description || `Enter ${field.title?.toLowerCase() || 'number'}`}
+		placeholder={field.placeholder || field.title}
 		value={inputValue}
 		oninput={handleInput}
 		onkeydown={handleKeydown}

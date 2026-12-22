@@ -130,7 +130,13 @@ export class PluginSettingsService {
 		/** Likewise: settings resolution is the only part of the resolver needed here. */
 		private resolver: SettingsDeclarationSource,
 		/** Key for encrypting `secret` fields; when absent, secrets are disabled (fail safe). */
-		private encryptionKey: string | null = null
+		private encryptionKey: string | null = null,
+		/**
+		 * `config.pluginSettings`: values set for the whole deployment in `aphex.config.ts`,
+		 * by plugin id. Under an organization's own saved values; secrets here are plain,
+		 * as they come from the server's environment and are never stored.
+		 */
+		private deploymentValues: Record<string, Record<string, unknown>> = {}
 	) {}
 
 	/** Whether secret fields can be stored/read (an encryption key is configured). */
@@ -152,15 +158,18 @@ export class PluginSettingsService {
 		const declaration = this.resolver.settingsDeclaration(pluginId);
 		const stored = (await this.db.getPluginSettings(organizationId, pluginId)) ?? {};
 		const defaults = declaration ? defaultsFor(declaration.fields) : {};
-		const merged: Record<string, unknown> = { ...defaults, ...stored };
+		const deployment = this.deploymentValues[pluginId] ?? {};
+		const merged: Record<string, unknown> = { ...defaults, ...deployment, ...stored };
 
 		if (!declaration) return merged;
 		const secrets = this.secretFieldNames(declaration);
 		for (const name of secrets) {
 			const value = merged[name];
 			if (!isEncryptedSecret(value)) {
-				// Unset or non-envelope — nothing usable to inject.
-				delete merged[name];
+				// Not saved by the organization: the deployment's, if `aphex.config.ts` set one.
+				const fromConfig = deployment[name];
+				if (typeof fromConfig === 'string' && fromConfig !== '') merged[name] = fromConfig;
+				else delete merged[name];
 				continue;
 			}
 			if (!this.secretsEnabled) {
@@ -186,11 +195,15 @@ export class PluginSettingsService {
 		const declaration = this.resolver.settingsDeclaration(pluginId);
 		const stored = (await this.db.getPluginSettings(organizationId, pluginId)) ?? {};
 		const defaults = declaration ? defaultsFor(declaration.fields) : {};
-		const merged: Record<string, unknown> = { ...defaults, ...stored };
+		const deployment = this.deploymentValues[pluginId] ?? {};
+		const merged: Record<string, unknown> = { ...defaults, ...deployment, ...stored };
 
 		if (declaration) {
 			for (const name of this.secretFieldNames(declaration)) {
-				merged[name] = isEncryptedSecret(merged[name]) ? SECRET_MASK : '';
+				const fromConfig = deployment[name];
+				const set =
+					isEncryptedSecret(stored[name]) || (typeof fromConfig === 'string' && fromConfig !== '');
+				merged[name] = set ? SECRET_MASK : '';
 			}
 		}
 		return merged;

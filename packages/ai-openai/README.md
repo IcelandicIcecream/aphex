@@ -18,7 +18,7 @@ pnpm add @aphexcms/ai-openai
 import { createOpenAIAdapter } from '@aphexcms/ai-openai';
 
 export default createCMSConfig({
-	schemaTypes,
+	client: aphexClient, // schemas and plugins, from src/lib/aphex.client.ts
 	database: db,
 	aiProvider: createOpenAIAdapter({ apiKey: env.OPENAI_API_KEY }),
 	agentModel: 'gpt-5.4-mini'

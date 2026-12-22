@@ -1,0 +1,1 @@
+ALTER TABLE "cms_assets" ADD COLUMN "focal_point" jsonb;

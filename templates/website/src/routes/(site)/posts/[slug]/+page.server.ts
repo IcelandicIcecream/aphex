@@ -4,6 +4,7 @@ import { siteContext } from '$lib/server/site';
 import { resolveReferences } from '$lib/server/references';
 import { refToCard } from '$lib/utils/card';
 import { findPosts } from '$lib/server/posts';
+import { orRedirect } from '$lib/server/redirects';
 
 /**
  * One post, by slug.
@@ -11,13 +12,18 @@ import { findPosts } from '$lib/server/posts';
  * The related-posts strip has a fallback the schema can't express: when an
  * editor hasn't hand-picked anything, it shows the most recent other posts
  * rather than leaving an empty gap. Hand-picked wins when it exists.
+ *
+ * A slug no post has goes on to its redirect, when one leads somewhere.
  */
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) =>
+	orRedirect(locals, url, () => loadPost(locals, params.slug));
+
+async function loadPost(locals: App.Locals, slug: string) {
 	const { orgId, context } = await siteContext(locals);
 	const { aphexCMS } = locals;
 
 	const { docs } = await aphexCMS.localAPI.collections.post.find(context, {
-		where: { slug: { equals: params.slug } },
+		where: { slug: { equals: slug } },
 		limit: 1,
 		public: true
 	});
@@ -51,4 +57,4 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	}
 
 	return { post, related };
-};
+}

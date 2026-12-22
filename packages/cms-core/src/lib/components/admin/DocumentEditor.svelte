@@ -66,6 +66,8 @@
 	} from '@lucide/svelte';
 	import { stegaEncodeDocument } from '../../preview/stega.js';
 	import { collectAssetRefs, injectAssetData, type ResolvedAsset } from '../../preview/assets.js';
+	import { onAssetChange } from '../../preview/asset-changes.js';
+	import { DEFAULT_IMAGE_CROPS } from '../../image/crops.js';
 	import { setRichtextEditorRegistry } from '../../richtext-context.svelte.js';
 	import { documentWorkspaceRegistry } from '../../document-workspace-registry.svelte';
 	import type {
@@ -147,6 +149,8 @@
 		onTogglePresentation?: () => void;
 		/** Organization ID from the host context — used as fallback for new docs that haven't been saved yet. */
 		organizationId?: string | null;
+		/** The site's named image crops, carried on images sent to the preview. */
+		imageCrops?: Record<string, { width: number; height: number }>;
 		/** Build-time plugins; their document-action parts render in the toolbar. */
 		plugins?: CMSPlugin[];
 	}
@@ -182,6 +186,7 @@
 		relatedPreview = null,
 		onTogglePresentation,
 		organizationId = null,
+		imageCrops,
 		plugins = []
 	}: Props = $props();
 
@@ -549,7 +554,13 @@
 				try {
 					const res = await assets.getById(ref);
 					if (res.success && res.data) {
-						previewAssetCache.set(ref, { url: res.data.url, alt: res.data.alt ?? undefined });
+						previewAssetCache.set(ref, {
+							url: res.data.url,
+							alt: res.data.alt ?? undefined,
+							focalPoint: res.data.focalPoint ?? undefined,
+							// A plain copy: props can arrive as state, which postMessage can't copy.
+							crops: imageCrops ? $state.snapshot(imageCrops) : DEFAULT_IMAGE_CROPS
+						});
 					}
 				} catch {
 					// Leave unresolved — the frontend falls back to its server-loaded map.
@@ -731,6 +742,20 @@
 		}, 100);
 		return () => clearTimeout(timer);
 	});
+
+	// An image's alt text or focal point, changed in a field: they live on the image,
+	// not the document, so the preview is told here rather than by the edit above.
+	$effect(() =>
+		onAssetChange((change) => {
+			const cached = previewAssetCache.get(change.id);
+			if (!cached) return;
+			if (change.alt !== undefined) cached.alt = change.alt ?? undefined;
+			if (change.focalPoint !== undefined) cached.focalPoint = change.focalPoint ?? undefined;
+			if (presentationMode && perspective !== 'published' && iframeRef?.contentWindow) {
+				postPreviewData(iframeRef.contentWindow);
+			}
+		})
+	);
 
 	// A stacked editor's live edits, for this preview to show as they're typed.
 	$effect(() => {

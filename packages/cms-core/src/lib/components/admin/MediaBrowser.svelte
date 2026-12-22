@@ -48,7 +48,9 @@
 		BulkAssetDeleteConflict,
 		AssetReference
 	} from '../../api/assets';
-	import type { Asset } from '../../types/asset';
+	import type { Asset, FocalPoint } from '../../types/asset';
+	import { announceAssetChange } from '../../preview/asset-changes';
+	import FocalPointDialog from './FocalPointDialog.svelte';
 	import { toast } from 'svelte-sonner';
 	import { copyUrlToClipboard, downloadFile } from '../../utils/asset-actions';
 	import { cmsLogger } from '../../utils/logger';
@@ -341,6 +343,20 @@
 	let editTitle = $state('');
 	let editDescription = $state('');
 	let editAlt = $state('');
+	let showFocalDialog = $state(false);
+
+	/** Saves the open image's focal point. Throws when it fails, so the dialog stays open. */
+	async function saveFocalPoint(point: FocalPoint | null) {
+		const asset = selectedAsset;
+		if (!asset) return;
+		const result = await assets.update(asset.id, { focalPoint: point }).catch(() => null);
+		if (!result?.success || !result.data) {
+			toast.error('Couldn’t save the focal point');
+			throw new Error('Focal point not saved');
+		}
+		if (selectedAsset?.id === asset.id) selectedAsset = result.data;
+		announceAssetChange({ id: asset.id, focalPoint: point });
+	}
 	let editCreditLine = $state('');
 	let isSaving = $state(false);
 
@@ -2907,6 +2923,26 @@
 									placeholder="Alternative text"
 								/>
 							</div>
+							{#if canUpload && selectedAsset.mimeType.startsWith('image/') && selectedAsset.url}
+								<div class="flex items-center justify-between gap-2">
+									<div class="min-w-0">
+										<p class="text-xs font-medium">Focal point</p>
+										<p class="text-muted-foreground truncate text-xs">
+											{selectedAsset.focalPoint
+												? `${Math.round(selectedAsset.focalPoint.x * 100)}% across, ${Math.round(selectedAsset.focalPoint.y * 100)}% down`
+												: 'The centre'}
+										</p>
+									</div>
+									<Button
+										variant="outline"
+										size="sm"
+										class="h-7 shrink-0 text-xs"
+										onclick={() => (showFocalDialog = true)}
+									>
+										Edit
+									</Button>
+								</div>
+							{/if}
 							<div>
 								<Label for="asset-credit" class="text-xs">Credit line</Label>
 								<Input
@@ -3293,3 +3329,13 @@
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
+
+{#if selectedAsset?.url && selectedAsset.mimeType.startsWith('image/')}
+	<FocalPointDialog
+		bind:open={showFocalDialog}
+		src={selectedAsset.url}
+		filename={selectedAsset.originalFilename}
+		value={selectedAsset.focalPoint ?? null}
+		onApply={saveFocalPoint}
+	/>
+{/if}

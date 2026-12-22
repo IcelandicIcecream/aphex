@@ -256,6 +256,7 @@
 			documentTypes={data.documentTypes}
 			schemaError={data.schemaError}
 			graphqlSettings={data.graphqlSettings}
+			imageCrops={data.imageCrops}
 			isReadOnly={data.isReadOnly}
 			userPreferences={data.userPreferences}
 			{capabilities}

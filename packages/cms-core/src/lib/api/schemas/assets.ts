@@ -2,6 +2,12 @@ import { z } from 'zod';
 
 // ---------- Shared shapes ----------
 
+/** An image's focal point: fractions of the image from its top left. */
+export const focalPointSchema = z.object({
+	x: z.number().min(0).max(1),
+	y: z.number().min(0).max(1)
+});
+
 export const assetSchema = z
 	.object({
 		id: z.string(),
@@ -21,6 +27,7 @@ export const assetSchema = z
 		description: z.string().nullable(),
 		alt: z.string().nullable(),
 		creditLine: z.string().nullable(),
+		focalPoint: focalPointSchema.nullable().optional(),
 		createdBy: z.string().nullable(),
 		createdAt: z.union([z.string(), z.date()]).nullable(),
 		updatedAt: z.union([z.string(), z.date()]).nullable()
@@ -140,7 +147,9 @@ export const updateAssetRequest = z.object({
 	title: z.string().nullable().optional(),
 	description: z.string().nullable().optional(),
 	alt: z.string().nullable().optional(),
-	creditLine: z.string().nullable().optional()
+	creditLine: z.string().nullable().optional(),
+	/** Where the image's focus is, as fractions from its top left. `null` puts it back in the centre. */
+	focalPoint: focalPointSchema.nullable().optional()
 });
 
 export const updateAssetResponse = z.object({

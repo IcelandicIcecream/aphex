@@ -27,7 +27,7 @@ export const DEFAULT_IMAGE_QUALITY = 80;
  * derivative and regenerate the lot.
  */
 export function resolveImageConfig(
-	images: { widths: number[]; quality?: number } | null | undefined
+	images: { widths?: number[]; quality?: number } | null | undefined
 ): ImageConfig | null {
 	if (images === null) return null;
 

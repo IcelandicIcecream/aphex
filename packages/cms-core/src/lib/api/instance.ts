@@ -1,7 +1,7 @@
 // Instance Settings API client - composable instance operations
 import { apiClient } from './client';
 import type { InstanceSettings } from '../types/instance';
-import type { DeleteInstanceUserRequest } from './schemas/instance';
+import type { DeleteInstanceUserRequest, InstanceUserSupportRequest } from './schemas/instance';
 import type { ApiResponse } from './types';
 
 export class InstanceApi {
@@ -24,6 +24,17 @@ export class InstanceApi {
 	}
 
 	/**
+	 * Act on someone's account for them (super_admin only): sign out, secure, reset,
+	 * change the address, block. `passwordReset` says whether a reset link was emailed.
+	 */
+	static async supportUser(
+		id: string,
+		data: InstanceUserSupportRequest
+	): Promise<ApiResponse<{ passwordReset: boolean }>> {
+		return apiClient.post<{ passwordReset: boolean }>(`/instance-users/${id}/support`, data);
+	}
+
+	/**
 	 * Update instance settings (super_admin only)
 	 */
 	static async updateSettings(
@@ -37,5 +48,6 @@ export class InstanceApi {
 export const instance = {
 	getSettings: InstanceApi.getSettings.bind(InstanceApi),
 	deleteUser: InstanceApi.deleteUser.bind(InstanceApi),
+	supportUser: InstanceApi.supportUser.bind(InstanceApi),
 	updateSettings: InstanceApi.updateSettings.bind(InstanceApi)
 };

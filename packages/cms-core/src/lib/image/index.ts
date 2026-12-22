@@ -9,4 +9,5 @@
 // shadcn design system and knows nothing about assets — putting an
 // Asset-shaped component there would invert the dependency.
 export { default as Image } from './Image.svelte';
-export type { ImageValue, InjectedAsset } from './types';
+export type { FocalPoint, ImageValue, InjectedAsset } from './types';
+export { DEFAULT_IMAGE_CROPS, type ImageCrop, type ImageCrops } from './crops';

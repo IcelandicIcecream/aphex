@@ -249,7 +249,7 @@ export function fieldWriteShape(field: Field, schemas: SchemaType[]): string {
  * so a document saved while it was hidden doesn't have it.
  */
 function isFieldOptional(field: Field): boolean {
-	return !isFieldRequired(field) || field.hidden !== undefined;
+	return !isFieldRequired(field) || (field.hidden !== undefined && field.hidden !== false);
 }
 
 // ============================================================================

@@ -37,6 +37,7 @@ import type { CMSConfig } from '../../types/config';
 import { isApiDocsEnabled, API_DOCS_PATH } from '../../api/docs-ui';
 import { isInstanceUnclaimed } from '../../auth/bootstrap';
 import { assertMemberLimit, isLimitError } from '../../local-api/limits';
+import { resolveImageCrops } from '../../image/crops';
 
 /**
  * The single SSR load behind the embedded `/admin/[...path]` catch-all. It
@@ -397,6 +398,12 @@ async function loadGodModeUsers(event: AdminLoadEvent, auth: Auth): Promise<Admi
 		search,
 		page,
 		pages: Math.max(1, Math.ceil(total / GOD_MODE_USERS_PER_PAGE)),
+		support: {
+			signOut: Boolean(provider.signOutEverywhere),
+			lock: Boolean(provider.lockAccount),
+			disableTwoFactor: Boolean(provider.disableTwoFactor),
+			changeEmail: Boolean(provider.changeUserEmail)
+		},
 		users: await Promise.all(
 			users.map(async (user) => {
 				const [memberships, profile] = await Promise.all([
@@ -417,7 +424,15 @@ async function loadGodModeUsers(event: AdminLoadEvent, auth: Auth): Promise<Admi
 						}))
 					),
 					canDelete:
-						Boolean(provider.deleteUser) && user.id !== selfId && profile?.role !== 'super_admin'
+						Boolean(provider.deleteUser) && user.id !== selfId && profile?.role !== 'super_admin',
+					canSupport: user.id !== selfId && profile?.role !== 'super_admin',
+					blocked: profile?.blockedAt
+						? {
+								at: new Date(profile.blockedAt).toISOString(),
+								reason: profile.blockedReason ?? null
+							}
+						: null,
+					twoFactorEnabled: user.twoFactorEnabled ?? null
 				};
 			})
 		)
@@ -781,7 +796,8 @@ async function loadStudio(locals: App.Locals, auth: Auth): Promise<AdminStudioDa
 			schemaError: null,
 			graphqlSettings,
 			isReadOnly,
-			userPreferences
+			userPreferences,
+			imageCrops: resolveImageCrops(locals.aphexCMS?.config?.images)
 		};
 	} catch (err) {
 		return {

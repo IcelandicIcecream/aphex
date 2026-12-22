@@ -68,6 +68,8 @@
 		/** See `AphexClientConfig.openPreview`. */
 		openPreview?: boolean;
 		graphqlSettings?: { endpoint: string; enableGraphiQL: boolean } | null;
+		/** The site's named image crops, for the live preview. */
+		imageCrops?: Record<string, { width: number; height: number }>;
 		isReadOnly?: boolean;
 		/**
 		 * Capabilities resolved for the current session. Used for per-action UI
@@ -103,6 +105,7 @@
 		typesPanel: typesPanelEnabled = true,
 		openPreview = false,
 		graphqlSettings = null,
+		imageCrops,
 		isReadOnly = false,
 		capabilities = [],
 		rbacRole = null,
@@ -318,6 +321,19 @@
 	let docSearchOpen = $state(false);
 	let docSearchInputEl = $state<HTMLInputElement | null>(null);
 	let docSearchTimeout: ReturnType<typeof setTimeout>;
+	/**
+	 * The list's search as the URL last had it (`?q=`), so a link can open a list
+	 * already searched, a refresh keeps the search, and the URL effect can tell a
+	 * new `q` (a link, Back) from the one typing just wrote there.
+	 */
+	let urlSearchQuery = '';
+
+	/** Takes the search from the URL when the list's type changes. */
+	function searchFromUrl(url: URL) {
+		urlSearchQuery = url.searchParams.get('q') ?? '';
+		docSearchQuery = urlSearchQuery;
+		if (urlSearchQuery) docSearchOpen = true;
+	}
 
 	function toggleDocSearch() {
 		if (docSearchOpen) {
@@ -915,7 +931,7 @@
 			editorStack = [];
 			if (selectedDocumentType !== docType) {
 				docCurrentPage = 1;
-				docSearchQuery = '';
+				searchFromUrl(url);
 				selectedDocumentType = docType;
 				fetchDocuments(docType);
 			}
@@ -1012,11 +1028,22 @@
 			// Only fetch if docType changed (org changes are handled by separate effect)
 			if (selectedDocumentType !== docType) {
 				docCurrentPage = 1;
-				docSearchQuery = '';
+				searchFromUrl(url);
 				selectedDocumentType = docType;
 				fetchDocuments(docType);
 			} else {
 				selectedDocumentType = docType;
+				// Same list, new `q` from outside (a link, Back): search for it.
+				const q = url.searchParams.get('q') ?? '';
+				if (q !== urlSearchQuery) {
+					urlSearchQuery = q;
+					if (untrack(() => docSearchQuery) !== q) {
+						docSearchQuery = q;
+						if (q) docSearchOpen = true;
+						docCurrentPage = 1;
+						fetchDocuments(docType);
+					}
+				}
 			}
 		} else {
 			currentView = 'dashboard';
@@ -1331,10 +1358,30 @@
 	function handleDocSearchInput(value: string) {
 		docSearchQuery = value;
 		clearTimeout(docSearchTimeout);
+		const listType = selectedDocumentType;
 		docSearchTimeout = setTimeout(() => {
 			docCurrentPage = 1;
 			if (selectedDocumentType) fetchDocuments(selectedDocumentType);
+			// Only while that list is still what the URL shows: a search typed just
+			// before opening a document or another list doesn't follow it there.
+			const url = page.url.searchParams;
+			if (url.get('docType') === listType && !url.get('docId') && !url.get('action')) {
+				void syncSearchParam(value.trim());
+			}
 		}, 300);
+	}
+
+	/**
+	 * Mirror the list's search into `?q=`, so a refresh or a shared link opens the
+	 * list searched. `replace`: each letter typed isn't a page to go Back to.
+	 */
+	async function syncSearchParam(q: string) {
+		const params = new SvelteURLSearchParams(page.url.searchParams);
+		if ((params.get('q') ?? '') === q) return;
+		urlSearchQuery = q;
+		if (q) params.set('q', q);
+		else params.delete('q');
+		await navigate(`/admin?${params.toString()}`, { replace: true, keepPosition: true });
 	}
 
 	/** The type the list currently shows, so a refresh of it can happen in place. */
@@ -2129,6 +2176,7 @@
 										documentType={selectedDocumentType!}
 										documentId={editingDocumentId}
 										isCreating={isCreatingDocument}
+										{imageCrops}
 										focusMode={focusModeOn}
 										onToggleFocus={toggleFocusMode}
 										presentationMode={presentationModeOn}
@@ -2404,6 +2452,7 @@
 		documentId={currentRef.documentId}
 		isCreating={currentRef.isCreating}
 		organizationId={currentOrgId}
+		{imageCrops}
 		onBack={handleStackedEditorBack}
 		backLabel={typeLabel(
 			editorStack.length > 1

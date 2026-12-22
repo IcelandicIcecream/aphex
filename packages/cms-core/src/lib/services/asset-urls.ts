@@ -13,6 +13,7 @@ import {
 	configHashFor,
 	type ImageConfig
 } from '../images/variants';
+import { DEFAULT_IMAGE_CROPS, type ImageCrops } from '../image/crops';
 
 /**
  * Maximum asset ids per `IN (...)`.
@@ -47,7 +48,8 @@ export async function resolveAssetRefs(
 	database: DatabaseAdapter,
 	organizationIds: string[],
 	ids: Iterable<string>,
-	images: ImageConfig | null
+	images: ImageConfig | null,
+	crops: ImageCrops = DEFAULT_IMAGE_CROPS
 ): Promise<Map<string, ResolvedAsset>> {
 	const resolved = new Map<string, ResolvedAsset>();
 	let wanted = [...new Set(ids)];
@@ -70,7 +72,9 @@ export async function resolveAssetRefs(
 							alt: asset.alt ?? undefined,
 							width: asset.width ?? undefined,
 							height: asset.height ?? undefined,
-							srcset: srcsetFor(asset, images)
+							srcset: srcsetFor(asset, images),
+							focalPoint: asset.focalPoint ?? undefined,
+							crops
 						});
 					}
 				})

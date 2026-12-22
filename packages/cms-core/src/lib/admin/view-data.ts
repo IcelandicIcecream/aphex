@@ -22,6 +22,8 @@ export interface AdminStudioData {
 	graphqlSettings: { endpoint: string; enableGraphiQL: boolean } | null;
 	isReadOnly: boolean;
 	userPreferences: UserSessionPreferences | null;
+	/** `images.crops` with the defaults, so the live preview's `<Image crop>` finds them. */
+	imageCrops?: Record<string, { width: number; height: number }>;
 }
 
 export interface AdminActivityData {
@@ -274,6 +276,8 @@ export type AdminGodModeData =
 			view: 'god-mode';
 			tab: 'users';
 			users: AdminGodModeUser[];
+			/** What this sign-in provider lets a super admin do to an account (`AuthProvider`). */
+			support: AdminGodModeSupport;
 			/** How many match the search; all of them without one. */
 			total: number;
 			search: string;
@@ -292,6 +296,20 @@ export interface AdminGodModeUser {
 	organizations: Array<{ name: string; role: string; isOnlyMember: boolean }>;
 	/** Themselves and other super admins can't be deleted here. */
 	canDelete: boolean;
+	/** Nor signed out, secured, blocked or moved. */
+	canSupport: boolean;
+	/** Blocked from God Mode: when, and the reason given. */
+	blocked: { at: string; reason: string | null } | null;
+	/** Null when the provider doesn't say. */
+	twoFactorEnabled: boolean | null;
+}
+
+/** God Mode's account actions the provider supports. Blocking and reset links always are. */
+export interface AdminGodModeSupport {
+	signOut: boolean;
+	lock: boolean;
+	disableTwoFactor: boolean;
+	changeEmail: boolean;
 }
 
 /** The switches God Mode shows per organization. */

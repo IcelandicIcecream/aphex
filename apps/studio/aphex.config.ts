@@ -153,6 +153,9 @@ export default createCMSConfig({
 
 	database: selectDatabase(),
 	storage: selectStorage(),
+	// Sizes the site shows photos at, used as <Image crop="card">. Added to the
+	// built-in square, landscape, wide, portrait, banner and og.
+	images: { crops: { card: { width: 800, height: 500 } } },
 	email,
 	invitationEmail: { from: emailConfig.from, ...emailConfig.invitation },
 	// Set to null to disable caching. With REDIS_URL, one cache (and one set of rate

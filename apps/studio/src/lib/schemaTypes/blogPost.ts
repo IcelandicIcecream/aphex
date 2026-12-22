@@ -69,7 +69,8 @@ const blogPostType = defineType({
 			name: 'coverImage',
 			type: 'image',
 			title: 'Cover Image',
-			group: 'content'
+			group: 'content',
+			hotspot: true
 		},
 		{
 			name: 'content',

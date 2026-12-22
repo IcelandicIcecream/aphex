@@ -133,10 +133,12 @@ export interface BaseField {
 	 * inactive branch can't block a save with an error nobody can see. Its stored
 	 * value is kept, so toggling a choice twice isn't destructive.
 	 *
+	 * `true` hides it always: a field set by code, never by hand.
+	 *
 	 * **Not access control.** The value is still in the document, in API responses
 	 * and writable through the API. Use `access` for that.
 	 */
-	hidden?: FieldCondition;
+	hidden?: boolean | FieldCondition;
 	/**
 	 * Retire this field without losing what it holds. The admin, the API and the
 	 * site treat it as before; an AI agent (MCP) isn't shown it, and a new value it
@@ -568,7 +570,11 @@ export interface PreviewConfig {
 }
 
 export interface SearchFieldConfig {
-	/** Dot-path into the document data (e.g. `'title'`, `'seo.title'`). */
+	/**
+	 * Dot-path into the document data (e.g. `'title'`, `'seo.title'`). Reads
+	 * through lists: `'tags'` indexes every tag, `'faq.question'` every item's
+	 * question.
+	 */
 	path: string;
 	// weight?: number; — reserved for future ranked search, not implemented yet
 }

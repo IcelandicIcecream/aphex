@@ -44,6 +44,7 @@
 					value={post.coverImage}
 					alt={coverAlt}
 					sizes="(max-width: 640px) calc(100vw - 2.5rem), (max-width: 820px) calc(100vw - 4rem), (max-width: 72rem) calc((100vw - 7.5rem) / 2), 516px"
+					crop="card"
 				/>
 			</div>
 		{/if}
@@ -71,7 +72,6 @@
 	.card__media {
 		overflow: hidden;
 		border-radius: 10px;
-		aspect-ratio: 16 / 10;
 		margin-bottom: 1.25rem;
 		background: var(--rule-soft);
 	}
@@ -79,9 +79,6 @@
 	   and Svelte's style scoping only tags elements declared in this file. The
 	   parent selector keeps it scoped in practice. */
 	.card__media :global(img) {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
 		transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.card:hover .card__media :global(img) {

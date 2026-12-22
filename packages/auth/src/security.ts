@@ -11,7 +11,9 @@ import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth';
 import { cmsLogger, describeDevice } from '@aphexcms/cms-core';
 import type { CacheAdapter, EmailAdapter } from '@aphexcms/cms-core/server';
+import type { AccountSupportAction } from '@aphexcms/cms-core/server';
 import { defaultSecurityEmail } from './email/security.js';
+import { renderSupportEmail } from './email/support.js';
 import type { AuthEmailConfig, SecurityEmailKind, SecurityEmailNotice } from './types.js';
 
 /** 400 days: the longest a browser keeps a cookie. */
@@ -105,6 +107,32 @@ function field(value: unknown, key: string): unknown {
 	return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
 }
 
+/**
+ * Shut an account out: make the old password useless (first, since signing out alone
+ * lets whoever knows it straight back in), withdraw anything pending (reset links,
+ * trusted devices) and sign out every device. Whether there's a password to reset is
+ * the caller's cue to email a reset link.
+ */
+export async function lockAccount(
+	context: SecurityContext,
+	userId: string
+): Promise<{ hasPassword: boolean }> {
+	const accounts = await context.internalAdapter.findAccounts(userId);
+	const hasPassword = accounts.some((account) => account.providerId === 'credential');
+	if (hasPassword) {
+		await context.internalAdapter.updatePassword(
+			userId,
+			await context.password.hash(randomToken())
+		);
+	}
+	await context.adapter.deleteMany({
+		model: 'verification',
+		where: [{ field: 'value', value: userId }]
+	});
+	await context.internalAdapter.deleteUserSessions(userId);
+	return { hasPassword };
+}
+
 export function createSecurityEmails(deps: SecurityDeps) {
 	// Without a shared cache, counts are per process.
 	const local = new Map<string, { value: number; until: number }>();
@@ -142,12 +170,26 @@ export function createSecurityEmails(deps: SecurityDeps) {
 		});
 		const url = `${deps.baseURL ?? 'http://localhost:5173'}${deps.authPagesPath}/secure-account/${token}`;
 		const template = deps.email?.security ?? defaultSecurityEmail;
-		const { subject, html, text } = await template.render({ ...notice, url });
+		await send(
+			deps.emailAdapter,
+			from,
+			user.email,
+			await template.render({ ...notice, url }),
+			notice.kind
+		);
+	}
 
+	async function send(
+		adapter: EmailAdapter,
+		from: string,
+		to: string,
+		{ subject, html, text }: { subject: string; html: string; text: string },
+		label: string
+	) {
 		for (let attempt = 0; ; attempt++) {
 			let failure: unknown;
 			try {
-				const result = await deps.emailAdapter.send({ from, to: user.email, subject, html, text });
+				const result = await adapter.send({ from, to, subject, html, text });
 				if (!result.error) return;
 				failure = result.error;
 			} catch (error) {
@@ -155,11 +197,33 @@ export function createSecurityEmails(deps: SecurityDeps) {
 			}
 			const delay = RETRY_DELAYS_MS[attempt];
 			if (delay === undefined) {
-				cmsLogger.error('[Auth]', `Failed to send ${notice.kind} email:`, failure);
+				cmsLogger.error('[Auth]', `Failed to send ${label} email:`, failure);
 				return;
 			}
 			await new Promise((resolve) => setTimeout(resolve, delay));
 		}
+	}
+
+	/**
+	 * Tell an account's owner what a super admin did to it. Sent whenever there's a way to
+	 * send email, security emails switched on or not: it's the owner's record of the
+	 * change. Returns at once; sending carries on behind it.
+	 */
+	function supportNotice(user: SecurityUser, action: AccountSupportAction): void {
+		const from = deps.email?.from ?? deps.emailAdapter?.defaultFrom;
+		if (!deps.emailAdapter || !from) {
+			cmsLogger.warn('[Auth]', `Support email (${action}) not sent: no email adapter or sender.`);
+			return;
+		}
+		send(
+			deps.emailAdapter,
+			from,
+			user.email,
+			renderSupportEmail(action, user.name || user.email),
+			`support (${action})`
+		).catch((error) =>
+			cmsLogger.error('[Auth]', `Error sending support (${action}) email:`, error)
+		);
 	}
 
 	/** Tell the account's owner. Returns at once; sending carries on behind it. */
@@ -299,24 +363,11 @@ export function createSecurityEmails(deps: SecurityDeps) {
 		const user = await context.internalAdapter.findUserById(userId);
 		if (!user) return null;
 
-		const accounts = await context.internalAdapter.findAccounts(userId);
-		const hasPassword = accounts.some((account) => account.providerId === 'credential');
-		// The password first: signing out alone lets whoever knows it straight back in.
-		if (hasPassword) {
-			await context.internalAdapter.updatePassword(
-				userId,
-				await context.password.hash(randomToken())
-			);
-		}
-		await context.adapter.deleteMany({
-			model: 'verification',
-			where: [{ field: 'value', value: userId }]
-		});
-		await context.internalAdapter.deleteUserSessions(userId);
+		const { hasPassword } = await lockAccount(context, userId);
 		return { user, hasPassword };
 	}
 
-	return { notify, plugin, secureAccount };
+	return { notify, supportNotice, plugin, secureAccount };
 }
 
 export type SecurityEmails = ReturnType<typeof createSecurityEmails>;

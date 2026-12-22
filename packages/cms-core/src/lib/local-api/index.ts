@@ -14,6 +14,7 @@ import { CollectionAPI, type AssetUrlFiller, type CallerDocumentReader } from '.
 import { collectAssetRefs, injectAssetData } from '../preview/assets';
 import { resolveAssetRefs } from '../services/asset-urls';
 import { resolveImageConfig, type ImageConfig } from '../images/variants';
+import { resolveImageCrops, type ImageCrops } from '../image/crops';
 import { createDocumentHookReader } from './hook-reader';
 import { createDocumentLimitGuard, type DocumentLimitGuard } from './limits';
 
@@ -207,6 +208,7 @@ export class LocalAPI {
 
 	/** `config.images`, resolved once, for the srcsets `fillAssetUrls` builds. */
 	private imageConfig: ImageConfig | null | undefined;
+	private imageCrops: ImageCrops | undefined;
 
 	/**
 	 * `depth` 1 or more gives every image and file in the result its URL, srcset,
@@ -227,7 +229,8 @@ export class LocalAPI {
 			this.getAdapter(context),
 			organizationIds,
 			refs,
-			this.imageConfig
+			this.imageConfig,
+			(this.imageCrops ??= resolveImageCrops(this.config.images))
 		);
 		if (resolved.size === 0) return docs;
 		const copies = structuredClone(docs);

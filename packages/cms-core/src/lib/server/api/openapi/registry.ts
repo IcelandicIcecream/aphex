@@ -17,6 +17,7 @@ import { createApiKeyRequest } from '../../../api/schemas/api-keys';
 import { chooseOAuthSiteRequest, oauthConsentRequest } from '../../../api/schemas/oauth';
 import {
 	deleteInstanceUserRequest,
+	instanceUserSupportRequest,
 	updateInstanceSettingsRequest
 } from '../../../api/schemas/instance';
 
@@ -634,6 +635,16 @@ export const ROUTE_REGISTRY: RouteMeta[] = [
 		tag: 'Organizations',
 		auth: 'session',
 		request: deleteInstanceUserRequest
+	},
+	{
+		path: '/api/instance-users/:id/support',
+		method: 'POST',
+		summary: 'Help with an account',
+		description:
+			'Super admins only. `action` is one of `sign-out`, `lock` (sign out everywhere, void the password, API keys and connected apps, email a reset link), `disable-two-factor`, `send-reset`, `change-email` (with `email`, and `lock` to secure it after), `block` (with an optional `reason`) or `unblock`. Each emails the account’s owner and is logged.',
+		tag: 'Organizations',
+		auth: 'session',
+		request: instanceUserSupportRequest
 	},
 	{
 		path: '/api/organizations/:id/capabilities',

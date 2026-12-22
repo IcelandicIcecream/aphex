@@ -63,6 +63,14 @@ Conditions are plain functions on the schema object, like `validation`. Schemas 
 directly by the admin rather than serialized through a `load`, so there is nothing to
 register and no string DSL to learn.
 
+### Always hidden
+
+A field your code sets and no editor should change, such as a page's `feature` stamped by a hook, takes `hidden: true`:
+
+```ts
+{ name: 'feature', type: 'string', title: 'Feature', hidden: true }
+```
+
 ## The two scopes
 
 A predicate receives `{ siblingData, documentData }`.

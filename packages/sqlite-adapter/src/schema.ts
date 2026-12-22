@@ -5,7 +5,7 @@
 // the explicit organization_id WHERE clauses every adapter query already applies).
 import { sqliteTable, text, integer, primaryKey, index, unique } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
-import type { AssetMetadata } from '@aphexcms/cms-core/server';
+import type { AssetMetadata, FocalPoint } from '@aphexcms/cms-core/server';
 
 // ============================================
 // STATUS VALUE UNIONS (pgEnum equivalents)
@@ -245,6 +245,8 @@ export const assets = sqliteTable(
 		description: text('description'),
 		alt: text('alt'),
 		creditLine: text('credit_line'),
+		// Where the image's focus is, set by an editor: fractions from the top left.
+		focalPoint: text('focal_point', { mode: 'json' }).$type<FocalPoint>(),
 		// User tracking (no FK - references user in app layer)
 		createdBy: text('created_by'), // User ID who uploaded this asset
 		updatedBy: text('updated_by'), // User ID who last updated this asset
@@ -523,6 +525,9 @@ export const userProfiles = sqliteTable('cms_user_profiles', {
 		includeChildOrganizations?: boolean;
 		[key: string]: any;
 	}>(),
+	// Set by a super admin in God Mode: a blocked account can't sign in or act.
+	blockedAt: integer('blocked_at', { mode: 'timestamp_ms' }),
+	blockedReason: text('blocked_reason'),
 	createdAt: createdAt().notNull(),
 	updatedAt: updatedAt().notNull()
 });

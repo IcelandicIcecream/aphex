@@ -335,6 +335,9 @@ export interface CMSConfig {
 	 *
 	 * @example
 	 * images: { widths: [320, 640, 960, 1280, 1920], quality: 80 }
+	 *
+	 * `crops` names the sizes the site shows photos at, used as
+	 * `<Image value={…} crop="card" />`.
 	 */
 	images?: {
 		/**
@@ -343,9 +346,20 @@ export interface CMSConfig {
 		 * turning into unbounded CPU and storage. A request for a width outside
 		 * it serves the original rather than generating anything.
 		 */
-		widths: number[];
+		widths?: number[];
 		/** WebP quality, 1–100. Default 80. */
 		quality?: number;
+		/**
+		 * Named sizes for `<Image crop="…">`, in pixels. `<Image>` fills that shape
+		 * (width ÷ height) with the photo and keeps the focal point the editor set
+		 * in view. Added to the built-in `square` (1000×1000), `landscape`
+		 * (1200×900), `wide` (1600×900), `portrait` (800×1000), `banner`
+		 * (2100×900) and `og` (1200×630); use one of those names to change it.
+		 *
+		 * @example
+		 * crops: { card: { width: 800, height: 500 } }
+		 */
+		crops?: Record<string, { width: number; height: number }>;
 	} | null;
 
 	/**

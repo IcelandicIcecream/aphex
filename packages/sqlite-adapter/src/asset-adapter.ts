@@ -56,6 +56,7 @@ export class SQLiteAssetAdapter implements AssetAdapter {
 				description: data.description,
 				alt: data.alt,
 				creditLine: data.creditLine,
+				focalPoint: data.focalPoint ?? null,
 				createdBy: data.createdBy
 			})
 			.returning();

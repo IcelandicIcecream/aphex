@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import type { StorageAdapter } from '../storage/interfaces/storage';
 import type { DatabaseAdapter } from '../db/interfaces/index';
 import type { AssetFilters, UpdateAssetData } from '../db/interfaces/asset';
-import type { Asset, AssetMetadata } from '../types/index';
+import type { Asset, AssetMetadata, FocalPoint } from '../types/index';
 import { cmsLogger } from '../utils/logger';
 import { collectAssetRefs, injectAssetData } from '../preview/assets';
 import { resolveAssetRefs } from './asset-urls';
@@ -13,6 +13,7 @@ import { DEFAULT_ALLOWED_MIME_TYPES, isAcceptedFileType } from '../utils/file-ac
 import { validateFile } from '../utils/mime-detect';
 import type { StorageLimitResolver } from '../types/config';
 import { assertStorageLimit } from '../local-api/limits';
+import { DEFAULT_IMAGE_CROPS, type ImageCrops } from '../image/crops';
 
 /**
  * Largest direct upload read back through the app to extract image metadata.
@@ -47,6 +48,8 @@ export interface AssetUploadData {
 	// is `value.alt || asset.alt`.
 	alt?: string;
 	creditLine?: string;
+	/** Where the image's focus is, as fractions from its top left. */
+	focalPoint?: FocalPoint;
 	createdBy?: string; // User ID who uploaded this asset
 	/**
 	 * Pixel dimensions supplied by the caller. Used only where this service cannot
@@ -101,7 +104,9 @@ export class AssetService {
 		private images: ImageConfig | null = null,
 		private allowedMimeTypes: readonly string[] = DEFAULT_ALLOWED_MIME_TYPES,
 		/** `config.storageLimits`, checked before every upload is kept. */
-		private storageLimits?: StorageLimitResolver
+		private storageLimits?: StorageLimitResolver,
+		/** `config.images.crops` with the defaults, carried on every image for `<Image crop>`. */
+		private crops: ImageCrops = DEFAULT_IMAGE_CROPS
 	) {}
 
 	/**
@@ -213,6 +218,7 @@ export class AssetService {
 				description: data.description || undefined,
 				alt: data.alt || undefined,
 				creditLine: data.creditLine || undefined,
+				focalPoint: assetType === 'image' ? data.focalPoint : undefined,
 				createdBy: data.createdBy
 			});
 
@@ -457,7 +463,13 @@ export class AssetService {
 		const refs = new Set<string>();
 		for (const doc of docs) collectAssetRefs(doc, refs);
 		if (refs.size === 0) return;
-		const resolved = await resolveAssetRefs(this.database, [organizationId], refs, this.images);
+		const resolved = await resolveAssetRefs(
+			this.database,
+			[organizationId],
+			refs,
+			this.images,
+			this.crops
+		);
 		for (const doc of docs) injectAssetData(doc, resolved);
 	}
 
@@ -619,6 +631,7 @@ export class AssetService {
 			description?: string | null;
 			alt?: string | null;
 			creditLine?: string | null;
+			focalPoint?: FocalPoint | null;
 			updatedBy?: string; // User ID who updated this asset
 		}
 	): Promise<Asset | null> {

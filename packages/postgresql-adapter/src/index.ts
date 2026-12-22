@@ -694,6 +694,10 @@ export class PostgreSQLAdapter implements DatabaseAdapter {
 		return this.userProfileAdapter.updateUserPreferences(userId, preferences);
 	}
 
+	async setUserBlocked(userId: string, block: { reason: string | null } | null) {
+		return this.userProfileAdapter.setUserBlocked(userId, block);
+	}
+
 	// Instance settings operations
 	async getInstanceSettings() {
 		const result = await this.db

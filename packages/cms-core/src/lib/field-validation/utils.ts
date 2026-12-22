@@ -1,4 +1,4 @@
-import { leftoverPaths } from './new-fields';
+import { isEmpty, leftoverPaths } from './new-fields';
 import type { ArrayField, Field, SchemaType, TypeReference } from '../types/index';
 import { Rule, type ValidationContext } from './rule';
 import { normalizeDateFields } from './date-utils';
@@ -123,6 +123,13 @@ export function validateValueShape(field: Field, value: unknown): string | null 
 			if (value === '') return null;
 			if (!isPlainObject(value))
 				return `expected an ${field.type} object { _type: '${field.type}', asset: { _type: 'reference', _ref: '<assetId>' } }, got ${describeValue(value)}`;
+			if (field.type === 'image' && value.hotspot !== undefined && value.hotspot !== null) {
+				const h = value.hotspot;
+				const fraction = (n: unknown) =>
+					typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
+				if (!isPlainObject(h) || !fraction(h.x) || !fraction(h.y))
+					return `image hotspot must be { x, y }, each a fraction from 0 to 1 (0.5 is the centre)`;
+			}
 			// An object with no asset yet is a valid empty/in-progress state.
 			if (value.asset === undefined || value.asset === null) return null;
 			return isPlainObject(value.asset) && typeof value.asset._ref === 'string'
@@ -860,6 +867,8 @@ async function validateFieldSet(
 	for (const key of Object.keys(data ?? {})) {
 		if (key.startsWith('_')) continue;
 		if (declared.has(key)) continue;
+		// Empty holds nothing to lose, and is what a removed field often leaves behind.
+		if (isEmpty(data[key])) continue;
 		validationErrors.push({
 			field: key,
 			errors: [`Unknown field "${key}" — not declared in the schema`],

@@ -1,5 +1,6 @@
 import {
 	authPagesBase,
+	EmailTakenError,
 	eraseAccountRows,
 	type AccountToErase,
 	type AuthProvider,
@@ -12,6 +13,7 @@ import * as pgSchema from './schema/pg.js';
 import * as sqliteSchema from './schema/sqlite.js';
 import type { AphexAuthConfig } from './types.js';
 import { createOAuthServer } from './oauth.js';
+import { lockAccount } from './security.js';
 
 export type {
 	AphexAuthConfig,
@@ -145,6 +147,44 @@ export function createAphexAuth(config: AphexAuthConfig): AphexAuth {
 			for (const model of ['oauthAccessToken', 'oauthRefreshToken', 'oauthConsent']) {
 				await adapter.deleteMany({ model, where });
 			}
+		},
+		signOutEverywhere: async (userId) => {
+			const { internalAdapter } = await auth.$context;
+			await internalAdapter.deleteUserSessions(userId);
+		},
+		lockAccount: async (userId) => {
+			const context = await auth.$context;
+			const user = await service.getUserById(userId);
+			if (!user) throw new Error('Account not found');
+			const { hasPassword } = await lockAccount(context, userId);
+			// Whatever whoever took it set up to get back in.
+			await service.forgetApiKeys({ userId });
+			if (config.oauth?.enabled) {
+				const where = [{ field: 'userId', value: userId }];
+				// Access tokens first: they point at refresh tokens.
+				for (const model of ['oauthAccessToken', 'oauthRefreshToken', 'oauthConsent']) {
+					await context.adapter.deleteMany({ model, where });
+				}
+			}
+			if (hasPassword) await service.requestPasswordReset(user.email);
+			return { passwordReset: hasPassword };
+		},
+		disableTwoFactor: async (userId) => {
+			const { adapter, internalAdapter } = await auth.$context;
+			await adapter.deleteMany({ model: 'twoFactor', where: [{ field: 'userId', value: userId }] });
+			await internalAdapter.updateUser(userId, { twoFactorEnabled: false });
+		},
+		changeUserEmail: async (userId, email) => {
+			const address = email.trim().toLowerCase();
+			const { internalAdapter } = await auth.$context;
+			const holder = await internalAdapter.findUserByEmail(address);
+			if (holder && holder.user.id !== userId) throw new EmailTakenError();
+			// Confirmed: a super admin checked the address with its owner.
+			await internalAdapter.updateUser(userId, { email: address, emailVerified: true });
+		},
+		notifySupportAction: async (userId, action) => {
+			const user = await service.getUserById(userId);
+			if (user) security?.supportNotice(user, action);
 		},
 		requestPasswordReset: (email, redirectTo) => service.requestPasswordReset(email, redirectTo),
 		signInMethods: async (userId) => {

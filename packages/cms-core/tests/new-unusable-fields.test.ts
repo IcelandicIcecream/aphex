@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newUnusableFields } from '../src/lib/field-validation/new-fields';
+import { validateDocumentData } from '../src/lib/field-validation/utils';
 import { findOrphanedFields, withoutField } from '../src/lib/schema-utils/cleanup';
 import { viewDocument } from '../src/lib/mcp/document-view';
 import type { SchemaType } from '../src/lib/types/schemas';
@@ -199,6 +200,26 @@ describe('leftovers, for whoever reads or clears them', () => {
 		if (!last) throw new Error('expected four');
 		const after = findOrphanedFields(withoutField(data, last), page, schemas).orphanedFields;
 		expect(after.map((f) => f.path)).toEqual(['gone', 'blocks[0].legacy', 'blocks[0].style.old']);
+	});
+});
+
+describe('leftovers, when the document is saved or published', () => {
+	const refused = async (data: Record<string, unknown>, stored: unknown[] = [data]) => {
+		const { errors } = await validateDocumentData(page, data, { schemas, stored });
+		return errors.map((e) => e.field);
+	};
+
+	it.each(['', null, undefined, 'red'])('passes one holding %j', async (value) => {
+		expect(await refused({ title: 'Home', gone: value })).toEqual([]);
+		expect(await refused({ title: 'Home', blocks: [block({ style: { old: value } })] })).toEqual(
+			[]
+		);
+	});
+
+	it('passes one being cleared, and still refuses a new value', async () => {
+		expect(await refused({ gone: '' }, [{ gone: 'red' }])).toEqual([]);
+		expect(await refused({ gone: 'red' }, [{ gone: '' }])).toEqual(['gone']);
+		expect(await refused({ gone: false }, [{}])).toEqual(['gone']);
 	});
 });
 

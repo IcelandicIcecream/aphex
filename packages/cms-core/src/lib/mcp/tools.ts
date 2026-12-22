@@ -35,6 +35,7 @@ import { newUnusableFields } from '../field-validation/new-fields';
 import { validateDocumentData } from '../field-validation/utils';
 import { validateFile } from '../utils/mime-detect';
 import { fetchRemoteFile } from '../utils/fetch-remote-file';
+import { focalPointSchema } from '../api/schemas/assets';
 import { fieldWriteShape } from '../type-gen';
 import { schemaOutline } from './schema-outline';
 import { viewDocument, viewOptions } from './document-view';
@@ -105,6 +106,7 @@ function assetView(asset: Asset) {
 		size: asset.size,
 		...(asset.width && asset.height ? { width: asset.width, height: asset.height } : {}),
 		...(asset.alt ? { alt: asset.alt } : {}),
+		...(asset.focalPoint ? { focalPoint: asset.focalPoint } : {}),
 		...(asset.title ? { title: asset.title } : {}),
 		...(asset.description ? { description: asset.description } : {}),
 		url: asset.url
@@ -1118,6 +1120,13 @@ export const contentAgentTools: ContentAgentTool[] = [
 					.optional()
 					.describe('Declared MIME type. Optional — the bytes are sniffed regardless.'),
 				alt: z.string().optional().describe('Default alt text, shared across every placement.'),
+				focalPoint: focalPointSchema
+					.optional()
+					.describe(
+						'For a photo: the part that matters (a face, the dish), as fractions from the top left, ' +
+							'e.g. { x: 0.5, y: 0.3 }. Kept in view wherever the photo is cropped to fit. Leave it out ' +
+							'unless you know where it is.'
+					),
 				title: z.string().optional(),
 				description: z.string().optional()
 			})
@@ -1161,6 +1170,12 @@ export const contentAgentTools: ContentAgentTool[] = [
 			if (!filename) return fail("'filename' is required.");
 			if (buffer.length === 0) return fail('File contents decoded to zero bytes.');
 
+			const focal = focalPointSchema.optional().safeParse(args.focalPoint);
+			if (!focal.success) {
+				return fail("'focalPoint' must be { x, y }, each a fraction from 0 to 1.");
+			}
+			const parsedFocalPoint = focal.data;
+
 			const declaredMime = asString(args, 'mimeType') ?? sniffedMime ?? '';
 			const validation = validateFile(buffer, filename, declaredMime);
 			if (!validation.valid) {
@@ -1175,6 +1190,7 @@ export const contentAgentTools: ContentAgentTool[] = [
 					mimeType,
 					size: buffer.length,
 					alt: asString(args, 'alt') ?? undefined,
+					focalPoint: parsedFocalPoint,
 					title: asString(args, 'title') ?? undefined,
 					description: asString(args, 'description') ?? undefined,
 					createdBy: context.user?.id

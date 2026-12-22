@@ -112,7 +112,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
+/** Nothing stored: what clearing a field leaves behind. */
+export const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
 
 type Cursor = Pick<Found, 'path' | 'keyPath' | 'place' | 'segments'>;
 const ROOT: Cursor = { path: '', keyPath: '', place: '', segments: [] };

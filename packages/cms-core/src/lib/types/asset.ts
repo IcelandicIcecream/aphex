@@ -3,7 +3,9 @@
 // Type-only, and pointing at a leaf module with no imports of its own — so this
 // costs nothing at runtime and can't pull the admin surface toward `/image`,
 // which is the direction that would actually matter.
-import type { InjectedAsset } from '../image/types';
+import type { FocalPoint, InjectedAsset } from '../image/types';
+
+export type { FocalPoint };
 
 /** One generated derivative of an image. */
 export interface AssetVariant {
@@ -94,6 +96,8 @@ export interface Asset {
 	description: string | null;
 	alt: string | null;
 	creditLine: string | null;
+	/** Where the image's focus is, set by an editor. `null` means the centre. */
+	focalPoint: FocalPoint | null;
 	createdBy: string | null;
 	createdAt: Date | null;
 	updatedAt: Date | null;
@@ -130,6 +134,7 @@ export interface NewAsset {
 	description?: string | null;
 	alt?: string | null;
 	creditLine?: string | null;
+	focalPoint?: FocalPoint | null;
 	createdBy?: string | null;
 	createdAt?: Date | null;
 	updatedAt?: Date | null;
@@ -161,11 +166,16 @@ export interface ImageCrop {
 	right: number;
 }
 
+/**
+ * A focal point for one placement of an image, overriding the image's own
+ * (`Asset.focalPoint`). Sanity's shape: its `width` and `height` describe an
+ * ellipse, kept when imported but not read.
+ */
 export interface ImageHotspot {
 	x: number;
 	y: number;
-	height: number;
-	width: number;
+	height?: number;
+	width?: number;
 }
 
 export interface ImageValue {

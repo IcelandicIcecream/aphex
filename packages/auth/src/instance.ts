@@ -430,6 +430,21 @@ export function createAuthInstance(config: AphexAuthConfig): AphexAuthInstance {
 						return { data: user };
 					}
 				}
+			},
+			session: {
+				create: {
+					// Every way in (a password, Google, a magic link, after two-factor) makes a
+					// session, so this is the one place a blocked account (God Mode) is refused.
+					before: async (session: { userId: string }) => {
+						const profile = await db.findUserProfileById(session.userId);
+						if (profile?.blockedAt) {
+							throw new APIError('FORBIDDEN', {
+								message: 'This account is blocked. Contact the people who run this site.'
+							});
+						}
+						return { data: session };
+					}
+				}
 			}
 		},
 		emailAndPassword: {

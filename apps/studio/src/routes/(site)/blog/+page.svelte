@@ -95,6 +95,7 @@
 						value={featured.coverImage}
 						alt={cover.alt || featured.title}
 						sizes="(max-width: 820px) calc(100vw - 4rem), (max-width: 72rem) calc((100vw - 7.5rem) * 0.476), 491px"
+						crop="landscape"
 					/>
 				</div>
 			{/if}
@@ -250,13 +251,10 @@
 	.featured__media {
 		overflow: hidden;
 		border-radius: 12px;
-		aspect-ratio: 4 / 3;
 		background: var(--rule-soft);
 	}
+	/* :global — <Image> renders the <img>. Its `crop` shapes it; this only animates. */
 	.featured__media :global(img) {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
 		transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	.featured:hover .featured__media :global(img) {

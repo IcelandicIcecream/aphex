@@ -1677,6 +1677,29 @@ describe.each(impls)('DatabaseAdapter conformance — $name', (impl) => {
 
 		const updated = await adapter.updateAsset(orgA.id, asset.id, { title: 'Holiday' });
 		expect(updated?.title).toBe('Holiday');
+		expect(updated?.focalPoint ?? null).toBeNull();
+
+		// The focal point is JSON on both dialects, set and cleared through an update,
+		// and read back by every lookup a page render uses.
+		const focused = await adapter.updateAsset(orgA.id, asset.id, {
+			focalPoint: { x: 0.25, y: 0.75 }
+		});
+		expect(focused?.focalPoint).toEqual({ x: 0.25, y: 0.75 });
+		expect((await adapter.findAssetById(orgA.id, asset.id))?.focalPoint).toEqual({
+			x: 0.25,
+			y: 0.75
+		});
+		expect((await adapter.findAssetByIdGlobal(asset.id))?.focalPoint).toEqual({
+			x: 0.25,
+			y: 0.75
+		});
+		const many = await adapter.findManyAssetsAdvanced(orgA.id, {
+			where: { id: { in: [asset.id] } }
+		});
+		expect(many.docs[0]?.focalPoint).toEqual({ x: 0.25, y: 0.75 });
+		const cleared = await adapter.updateAsset(orgA.id, asset.id, { focalPoint: null });
+		expect(cleared?.focalPoint ?? null).toBeNull();
+
 		expect(await adapter.deleteAsset(orgA.id, asset.id)).toBe(true);
 	});
 
@@ -2009,6 +2032,23 @@ describe.each(impls)('DatabaseAdapter conformance — $name', (impl) => {
 		const profile = await adapter.findUserProfileById('user-1');
 		// merges, doesn't overwrite
 		expect(profile?.preferences).toMatchObject({ includeChildOrganizations: true, theme: 'dark' });
+	});
+
+	it('user profiles: blocking stores when and why, and lifting it clears both', async () => {
+		await adapter.createUserProfile({ userId: 'user-blocked', role: 'editor' });
+		expect((await adapter.findUserProfileById('user-blocked'))?.blockedAt ?? null).toBeNull();
+
+		expect(await adapter.setUserBlocked('user-blocked', { reason: 'Spam' })).toBe(true);
+		const blocked = await adapter.findUserProfileById('user-blocked');
+		expect(blocked?.blockedAt).toBeInstanceOf(Date);
+		expect(blocked?.blockedReason).toBe('Spam');
+
+		expect(await adapter.setUserBlocked('user-blocked', null)).toBe(true);
+		const lifted = await adapter.findUserProfileById('user-blocked');
+		expect(lifted?.blockedAt ?? null).toBeNull();
+		expect(lifted?.blockedReason ?? null).toBeNull();
+
+		expect(await adapter.setUserBlocked('nobody', { reason: null })).toBe(false);
 	});
 
 	it('memberships and user sessions (upsert)', async () => {

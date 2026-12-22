@@ -22,6 +22,7 @@ import { cmsLogger, setLogLevel, setLogger } from './utils/logger';
 import { createStorageAdapter as createStorageAdapterProvider } from './storage/providers/storage';
 import { AssetService as AssetServiceClass } from './services/asset-service';
 import { resolveImageConfig } from './images/variants';
+import { invalidImageCrops, resolveImageCrops } from './image/crops';
 import { resolveGlobalAllowedMimeTypes } from './utils/file-accept';
 import { RolesService } from './services/roles-service';
 import { PluginSettingsService } from './services/plugin-settings-service';
@@ -201,12 +202,19 @@ export function createCMSHook(config: CMSConfigInput): Handle {
 				createDefaultStorageAdapter(resolveMaxUploadBytes({ config: currentConfig }));
 			const emailAdapter = currentConfig.email ?? null;
 			const aiProvider = currentConfig.aiProvider ?? null;
+			const badCrops = invalidImageCrops(currentConfig.images);
+			if (badCrops.length > 0) {
+				cmsLogger.warn(
+					`[images] Ignoring crops without a whole width and height (like { width: 1200, height: 630 }): ${badCrops.join(', ')}`
+				);
+			}
 			const assetService = new AssetServiceClass(
 				storageAdapter,
 				databaseAdapter,
 				resolveImageConfig(currentConfig.images),
 				resolveGlobalAllowedMimeTypes({ config: currentConfig }),
-				currentConfig.storageLimits
+				currentConfig.storageLimits,
+				resolveImageCrops(currentConfig.images)
 			);
 			const cmsEngine = createCMS(currentConfig, databaseAdapter);
 			const rolesService = new RolesService(databaseAdapter, currentConfig.cache ?? null);

@@ -53,3 +53,20 @@ describe('parentOf', () => {
 		expect(isFieldVisible(tag, page.blocks[1].categories![0], page)).toBe(true);
 	});
 });
+
+describe('isFieldVisible: a fixed answer', () => {
+	const field = (hidden: boolean): Field => ({
+		name: 'stamp',
+		type: 'string',
+		title: 'Stamp',
+		hidden
+	});
+
+	it('hides a field marked `hidden: true`, whatever the data', () => {
+		expect(isFieldVisible(field(true), {}, {})).toBe(false);
+	});
+
+	it('shows a field marked `hidden: false`', () => {
+		expect(isFieldVisible(field(false), {}, {})).toBe(true);
+	});
+});

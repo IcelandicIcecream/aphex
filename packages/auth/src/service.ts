@@ -78,8 +78,12 @@ export async function ownerGrantableCapabilities(
 	ownerId: string | null | undefined,
 	organizationId: string
 ): Promise<Set<string> | null> {
-	const membership = ownerId ? await db.findUserMembership(ownerId, organizationId) : null;
+	if (!ownerId) return null;
+	const membership = await db.findUserMembership(ownerId, organizationId);
 	if (!membership) return null;
+	// A blocked account's keys and connected apps reach nothing, until a super admin
+	// lifts the block (God Mode), so they work again without being reissued.
+	if ((await db.findUserProfileById(ownerId))?.blockedAt) return null;
 	return new Set(await resolveGrantableCapabilities(db, organizationId, membership.role));
 }
 
@@ -297,6 +301,16 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
 						request,
 						bootstrap: bootstrapPolicy
 					});
+				}
+
+				// A blocked account's session, still cached in its cookie for up to a minute
+				// after God Mode signed it out, reaches nothing.
+				if (userProfile.blockedAt) {
+					cmsLogger.info(
+						'[AuthService]',
+						`Refused a session for blocked account ${session.user.id}`
+					);
+					return null;
 				}
 
 				// 4. Combine the two into the final CMSUser object
@@ -700,7 +714,13 @@ export function createAuthService(deps: AuthServiceDeps): AuthService {
 			const matches = (column: unknown) => sql`lower(${column}) like ${`%${term}%`} escape '\\'`;
 			const where = term ? or(matches(user.email), matches(user.name)) : undefined;
 			const users: UserSummary[] = await drizzleDb
-				.select({ id: user.id, name: user.name, email: user.email, createdAt: user.createdAt })
+				.select({
+					id: user.id,
+					name: user.name,
+					email: user.email,
+					createdAt: user.createdAt,
+					twoFactorEnabled: user.twoFactorEnabled
+				})
 				.from(user)
 				.where(where)
 				.orderBy(desc(user.createdAt), desc(user.id))

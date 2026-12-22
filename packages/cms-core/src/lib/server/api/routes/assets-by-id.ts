@@ -138,7 +138,8 @@ export const assetsByIdRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 					return c.json({ success: false, error: 'Asset ID is required' }, 400);
 				}
 
-				const { originalFilename, title, description, alt, creditLine } = c.req.valid('json');
+				const { originalFilename, title, description, alt, creditLine, focalPoint } =
+					c.req.valid('json');
 
 				let updatedAsset: Asset | null;
 
@@ -149,6 +150,7 @@ export const assetsByIdRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 						description,
 						alt,
 						creditLine,
+						focalPoint,
 						updatedBy: auth.user.id
 					});
 				} else {
@@ -158,6 +160,7 @@ export const assetsByIdRouter: Hono<AphexEnv> = new Hono<AphexEnv>()
 						description,
 						alt,
 						creditLine,
+						focalPoint,
 						updatedBy: auth.keyId
 					});
 				}

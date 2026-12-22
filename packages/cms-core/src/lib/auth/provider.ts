@@ -11,6 +11,31 @@ export interface UserSummary {
 	name: string;
 	email: string;
 	createdAt: Date;
+	/** Whether two-factor sign-in is on, when the provider tracks it. */
+	twoFactorEnabled?: boolean;
+}
+
+/** What a super admin did to an account in God Mode, as the account's owner is told. */
+export type AccountSupportAction =
+	| 'signed-out'
+	| 'locked'
+	| 'two-factor-disabled'
+	| 'email-changed'
+	| 'blocked'
+	| 'unblocked';
+
+/** `changeUserEmail` was given an address another account already signs in with. */
+export class EmailTakenError extends Error {
+	readonly code = 'EMAIL_TAKEN';
+	constructor() {
+		super('Another account already uses that address');
+		this.name = 'EmailTakenError';
+	}
+}
+
+/** True for an `EmailTakenError`, even one from another copy of cms-core. */
+export function isEmailTakenError(error: unknown): error is EmailTakenError {
+	return error instanceof Error && Reflect.get(error, 'code') === 'EMAIL_TAKEN';
 }
 
 export interface AuthProvider {
@@ -83,6 +108,28 @@ export interface AuthProvider {
 	onAccountDelete?(erase: (user: AccountToErase) => Promise<void>): void;
 	/** Remove every key and connected app bound to an organization that is being deleted. */
 	forgetOrganization?(organizationId: string): Promise<void>;
+
+	// Support, for God Mode's Users tab. Each is optional: God Mode offers only what the
+	// provider has. Blocking needs none of them: it's stored with the CMS's profile
+	// (`setUserBlocked`), and the provider must refuse a blocked account's sign-ins and
+	// credentials, as `getSession` and `validateApiKey` do in `@aphexcms/auth`.
+	/** End every session the account has, on every device. */
+	signOutEverywhere?(userId: string): Promise<void>;
+	/**
+	 * For a hacked account: sign out everywhere, make the password useless, withdraw
+	 * pending links, revoke its API keys and connected apps, and email a reset link when
+	 * it has a password (`passwordReset`).
+	 */
+	lockAccount?(userId: string): Promise<{ passwordReset: boolean }>;
+	/** Turn two-factor sign-in off, for someone who has lost their device. */
+	disableTwoFactor?(userId: string): Promise<void>;
+	/**
+	 * Move the account to a new sign-in address, counted as confirmed: a super admin
+	 * checked it with the person. Throws `EmailTakenError` when another account has it.
+	 */
+	changeUserEmail?(userId: string, email: string): Promise<void>;
+	/** Tell the account's owner, by email, what a super admin just did to it. */
+	notifySupportAction?(userId: string, action: AccountSupportAction): Promise<void>;
 
 	// Password reset
 	requestPasswordReset(email: string, redirectTo?: string): Promise<void>;

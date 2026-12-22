@@ -79,6 +79,28 @@ The setting is global — there's no per-user override.
 
 Clicking an org in the list switches your active org context to that one (same mechanism the regular org-switcher uses, just with the full set of orgs visible). After switching, your subsequent admin UI sessions operate as a member of that org.
 
+### Help someone with their account
+
+The Users tab lists every account. Its menu on each row is for when someone is locked out or their account was taken over:
+
+| Action                 | What it does                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign out everywhere    | Ends every session. The password still works, so for a hacked account use Secure instead.                                                                       |
+| Secure account         | Signs out every device, cancels the password, every API key and every connected app, and emails a link to choose a new password.                                |
+| Send password reset    | Emails a reset link. Nothing changes until it's used.                                                                                                           |
+| Turn off two-factor    | For a lost phone: they sign in with their password alone until they turn it on again.                                                                           |
+| Change sign-in address | For when whoever took the account also has their email. The new address counts as confirmed, so check it with them; tick "then secure" to send the reset there. |
+| Block / Unblock        | Refuses sign-in, ends their sessions, and stops their API keys and connected apps, keeping everything. Unblocking makes it all work again, keys included.       |
+| Delete account         | Deletes the account and the workspaces only they belong to.                                                                                                     |
+
+None of these are offered on your own account or another super admin's. Each one emails the account's owner what was done (the reset email stands in for Send password reset; the address-change notice goes to the new address), and writes a `[God Mode]` line to the server log naming who did it to whom.
+
+A block is stored on the CMS's user profile (`cms_user_profiles.blocked_at`, `blocked_reason`, set with `databaseAdapter.setUserBlocked`), and `@aphexcms/auth` enforces it in three places: new sessions, `getSession`, and every API key and OAuth token check. A session already cached in its cookie can last up to a minute. If you bring your own auth provider, enforce `blockedAt` the same way; the other actions are optional `AuthProvider` methods (`signOutEverywhere`, `lockAccount`, `disableTwoFactor`, `changeUserEmail`, `notifySupportAction`), and God Mode only offers the ones it has.
+
+For Postgres, the block columns arrive in a migration: run `pnpm db:generate` and apply it (the studio's is `drizzle/0012_user_blocks.sql`). SQLite picks them up on boot.
+
+`POST /api/instance-users/:id/support` (super admins only) takes `{ action }`: `sign-out`, `lock`, `send-reset`, `disable-two-factor`, `change-email` (`email`, `lock?`), `block` (`reason?`) or `unblock`.
+
 ## Instance settings
 
 The `instance_settings` table holds a single row per instance and is keyed by the `InstanceSettings` interface in <Src path="packages/cms-core/src/lib/types/instance.ts" />:

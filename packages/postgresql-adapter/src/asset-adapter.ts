@@ -56,6 +56,7 @@ export class PostgreSQLAssetAdapter implements AssetAdapter {
 				description: data.description,
 				alt: data.alt,
 				creditLine: data.creditLine,
+				focalPoint: data.focalPoint ?? null,
 				createdBy: data.createdBy
 			})
 			.returning();
@@ -280,6 +281,7 @@ export class PostgreSQLAssetAdapter implements AssetAdapter {
 					description: raw.description,
 					alt: raw.alt,
 					creditLine: raw.credit_line,
+					focalPoint: raw.focal_point ?? null,
 					createdBy: raw.created_by,
 					createdAt: raw.created_at,
 					updatedAt: raw.updated_at

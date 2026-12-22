@@ -45,7 +45,16 @@ export const SHARED_VALUE_COMPONENTS: Record<string, JsonSchema> = {
 			_type: { type: 'string', const: 'image' },
 			asset: { $ref: '#/components/schemas/Reference' },
 			alt: { type: 'string' },
-			hotspot: { type: 'object', additionalProperties: true },
+			hotspot: {
+				type: 'object',
+				description:
+					"This placement's focal point, overriding the image's own: fractions of the image from its top left (0.5 is the centre). Usually left out: the image's own focal point applies everywhere.",
+				properties: {
+					x: { type: 'number', minimum: 0, maximum: 1 },
+					y: { type: 'number', minimum: 0, maximum: 1 }
+				},
+				required: ['x', 'y']
+			},
 			crop: { type: 'object', additionalProperties: true }
 		},
 		required: ['asset']

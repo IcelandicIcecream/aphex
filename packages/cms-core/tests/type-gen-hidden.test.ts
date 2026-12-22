@@ -21,6 +21,20 @@ const schemas: SchemaType[] = [
 				title: 'Screenshot',
 				hidden: ({ siblingData }) => siblingData.visual === 'demo',
 				validation: (Rule) => Rule.required()
+			},
+			{
+				name: 'stamp',
+				type: 'string',
+				title: 'Stamp',
+				hidden: true,
+				validation: (Rule) => Rule.required()
+			},
+			{
+				name: 'label',
+				type: 'string',
+				title: 'Label',
+				hidden: false,
+				validation: (Rule) => Rule.required()
 			}
 		]
 	}
@@ -35,5 +49,10 @@ describe('type generation: hidden required fields', () => {
 
 	it('makes a required field that can be hidden optional', () => {
 		expect(out).toMatch(/\n\s*media\?: ImageValue;/);
+		expect(out).toMatch(/\n\s*stamp\?: string;/);
+	});
+
+	it('keeps `hidden: false` required', () => {
+		expect(out).toMatch(/\n\s*label: string;/);
 	});
 });

@@ -68,7 +68,8 @@ export function isFieldVisible(
 	siblingData: Record<string, unknown> | undefined,
 	documentData: Record<string, unknown> | undefined
 ): boolean {
-	const hidden = (field as { hidden?: FieldCondition }).hidden;
+	const hidden = field.hidden;
+	if (hidden === true) return false;
 	if (typeof hidden !== 'function') return true;
 
 	const sibling = siblingData ?? documentData ?? {};

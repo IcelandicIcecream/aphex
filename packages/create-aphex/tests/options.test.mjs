@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { parseArgs, templates } from '../dist/options.js';
+import { availableTemplates, parseArgs, templates } from '../dist/options.js';
 
-test('offers the base and website templates', () => {
+test('offers the base and website templates, and nocode-site only on a snapshot', () => {
 	const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-	assert.deepEqual(Object.keys(templates), ['base', 'website']);
+	assert.deepEqual(availableTemplates(), ['base', 'website']);
+	assert.throws(() => parseArgs(['my-site', '--template', 'nocode-site']), /aphex@next/);
 	assert.equal(
 		templates.base.source,
 		`github:IcelandicIcecream/aphex-base#create-aphex-v${version}`

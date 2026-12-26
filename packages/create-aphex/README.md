@@ -88,7 +88,14 @@ A content-focused website starter with:
 - S3-compatible storage (`@aphexcms/storage-s3`) with local-filesystem fallback
 - Page builder, posts, categories, site navigation, and SEO
 
-Choose non-interactively with `--template base` or `--template website`. Set
+### nocode-site (`@next` only)
+
+A site you run and edit without writing code: a page builder, a blog, forms and the admin in
+one container. Start it with `docker compose up -d --build`, sign in at `http://localhost:3000`,
+and **Start from…** makes and publishes the first pages. It has no mirror repository yet, so only
+`pnpm create aphex@next my-site --template nocode-site` can start one.
+
+Choose non-interactively with `--template base`, `--template website` or `--template nocode-site`. Set
 `APHEX_TEMPLATE` to a complete [giget](https://github.com/unjs/giget) source such
 as `github:owner/repo#branch` when testing a custom template repository.
 

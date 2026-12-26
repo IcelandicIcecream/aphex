@@ -5,7 +5,14 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import pc from 'picocolors';
 import { downloadTemplate } from 'giget';
-import { parseArgs, releaseTag, templateCommit, templates, type TemplateName } from './options.js';
+import {
+	availableTemplates,
+	parseArgs,
+	releaseTag,
+	templateCommit,
+	templateOf,
+	type TemplateName
+} from './options.js';
 import { pinWorkspaceDependencies } from './dist-tags.js';
 import { withGeneratedAuthSecret } from './env.js';
 import { isSvelteKitApp, readPackageJson } from './init/detect.js';
@@ -101,10 +108,10 @@ async function main() {
 	if (!cliOptions.template && !process.env.APHEX_TEMPLATE) {
 		const template = await p.select({
 			message: 'Which template would you like?',
-			options: Object.entries(templates).map(([value, template]) => ({
-				value: value as TemplateName,
-				label: template.label,
-				hint: template.description
+			options: availableTemplates().map((value) => ({
+				value,
+				label: templateOf(value).label,
+				hint: templateOf(value).description
 			}))
 		});
 
@@ -128,7 +135,7 @@ async function main() {
 		}
 	}
 
-	const selectedTemplate = templates[options.template];
+	const selectedTemplate = templateOf(options.template);
 	const templateSource = process.env.APHEX_TEMPLATE || selectedTemplate.source;
 	const spinner = p.spinner();
 	spinner.start(`Fetching ${selectedTemplate.label} template...`);
@@ -167,6 +174,22 @@ async function main() {
 		}
 
 		spinner.stop('Project created successfully!');
+
+		if (selectedTemplate.docker) {
+			p.note(
+				[
+					`cd ${options.projectName}`,
+					'docker compose up -d --build',
+					'',
+					pc.dim('Then open http://localhost:3000 and pick how to start. The'),
+					pc.dim('first account you create owns the site. See README.md to run'),
+					pc.dim('it without Docker, or to deploy it.')
+				].join('\n'),
+				'Next steps'
+			);
+			p.outro(pc.green('Your site is ready.'));
+			return;
+		}
 
 		const nextSteps = [
 			`cd ${options.projectName}`,
@@ -217,7 +240,7 @@ Usage:
                                           or upgrade an app that has it
 
 New app:
-  -t, --template <name>  Template to use: base or website
+  -t, --template <name>  Template to use: base, website, or nocode-site (@next only)
 
 Existing app:
   --db <sqlite|postgres>     Database (default sqlite)

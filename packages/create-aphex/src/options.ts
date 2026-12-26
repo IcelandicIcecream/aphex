@@ -31,6 +31,16 @@ function templateSource(folder: string): string {
 export const docsUrl =
 	releaseTag === 'latest' ? 'https://docs.getaphex.com' : 'https://next-docs.getaphex.com';
 
+interface Template {
+	label: string;
+	description: string;
+	source: string;
+	/** Not mirrored yet, so only a snapshot (which fetches from the monorepo) can start one. */
+	snapshotOnly?: boolean;
+	/** Run with Docker Compose rather than `pnpm dev`. */
+	docker?: boolean;
+}
+
 export const templates = {
 	base: {
 		label: 'Base',
@@ -41,10 +51,26 @@ export const templates = {
 		label: 'Website',
 		description: 'Page builder, blog, navigation, and SEO',
 		source: templateSource('website')
+	},
+	'nocode-site': {
+		label: 'No-code site',
+		description: 'A site you run and edit in the admin, without writing code (Docker)',
+		source: templateSource('nocode-site'),
+		snapshotOnly: true,
+		docker: true
 	}
-} as const;
+} satisfies Record<string, Template>;
 
 export type TemplateName = keyof typeof templates;
+
+export function templateOf(name: TemplateName): Template {
+	return templates[name];
+}
+
+/** The templates this create-aphex can start: a stable release only has the mirrored ones. */
+export function isAvailable(name: TemplateName): boolean {
+	return Boolean(templateCommit) || !templateOf(name).snapshotOnly;
+}
 
 const databases = ['sqlite', 'postgres'] as const;
 const storages = ['local', 's3'] as const;
@@ -141,9 +167,22 @@ export function parseArgs(args: string[]): CliOptions {
 	return options;
 }
 
+function isTemplateName(value: string): value is TemplateName {
+	return Object.hasOwn(templates, value);
+}
+
+export function availableTemplates(): TemplateName[] {
+	return Object.keys(templates).filter(isTemplateName).filter(isAvailable);
+}
+
 function parseTemplate(value: string): TemplateName {
-	if (value in templates) return value as TemplateName;
+	if (isTemplateName(value) && isAvailable(value)) return value;
+	if (isTemplateName(value)) {
+		throw new Error(
+			`The ${value} template is in the experimental build only: pnpm create aphex@next`
+		);
+	}
 	throw new Error(
-		`Unknown template "${value}". Available templates: ${Object.keys(templates).join(', ')}`
+		`Unknown template "${value}". Available templates: ${availableTemplates().join(', ')}`
 	);
 }

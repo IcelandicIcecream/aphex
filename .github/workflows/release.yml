@@ -134,6 +134,19 @@ jobs:
           TAG: ${{ inputs.tag }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The template mirrors are tagged per stable release only, so a snapshot's
+      # create-aphex fetches templates/<name> from this commit (`options.ts`), and a
+      # new project gets the templates that match the packages published here.
+      - name: Point create-aphex at this commit's templates
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = "packages/create-aphex/package.json";
+            const pkg = JSON.parse(fs.readFileSync(path, "utf8"));
+            pkg.aphexTemplateCommit = process.env.GITHUB_SHA;
+            fs.writeFileSync(path, JSON.stringify(pkg, null, "\t") + "\n");
+          '
+
       - name: Verify packed packages
         run: node scripts/verify-packed-packages.mjs
 

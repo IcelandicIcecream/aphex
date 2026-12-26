@@ -80,6 +80,8 @@ Aphex runs on SvelteKit 2 and 3. This guide shows Kit 2, and `pnpm create aphex`
 - **`$lib` is `#lib`**, with the file's extension: `#lib/aphex.client.js` and `#lib/schemaTypes/index.js`.
 - **`tsconfig.json`** lists what it checks in `include`. Add `"aphex.config.ts"`.
 
+On Kit 3, installing prints `unmet peer @sveltejs/kit@^2.21.0` for `runed`. You can ignore it. `runed` comes with `bits-ui`, the admin's component library, which hasn't moved to a `runed` that accepts Kit 3 yet. The admin uses none of the Kit-specific parts of `runed`.
+
 ## 1. Install the packages
 
 ```bash
@@ -361,10 +363,16 @@ With your own `loginUrl`, your system owns sign-in and password reset, and invit
 
 ## Generate types
 
-To get TypeScript types for your schemas:
+`pnpm create aphex` adds a `generate:types` script to your `package.json`. Run it after changing a schema to get TypeScript types for your schemas and plugins:
 
 ```bash
-pnpm exec aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts
+pnpm generate:types
+```
+
+By hand, the script is:
+
+```json
+"generate:types": "aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts"
 ```
 
 See [Type Generation](/type-generation).

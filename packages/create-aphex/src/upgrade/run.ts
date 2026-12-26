@@ -5,10 +5,10 @@ import { dirname, join } from 'node:path';
 import pc from 'picocolors';
 import { detectApp } from '../init/detect.js';
 import { withReleaseTag } from '../dist-tags.js';
-import type { InitOptions } from '../options.js';
+import { docsUrl, type InitOptions } from '../options.js';
 import { buildUpgradePlan, emptiedDirs, type KeptUnit, type UpgradePlan } from './plan.js';
 
-const GUIDE = 'https://docs.getaphex.com/upgrading-to-embedded-admin';
+const GUIDE = `${docsUrl}/upgrading-to-embedded-admin`;
 
 function describe(plan: UpgradePlan): string {
 	const label = {

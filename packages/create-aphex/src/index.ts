@@ -5,7 +5,8 @@ import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
 import pc from 'picocolors';
 import { downloadTemplate } from 'giget';
-import { parseArgs, releaseTag, templates, type TemplateName } from './options.js';
+import { parseArgs, releaseTag, templateCommit, templates, type TemplateName } from './options.js';
+import { pinWorkspaceDependencies } from './dist-tags.js';
 import { withGeneratedAuthSecret } from './env.js';
 import { isSvelteKitApp, readPackageJson } from './init/detect.js';
 import { runInit } from './init/run.js';
@@ -52,8 +53,9 @@ async function main() {
 			'--db, --storage, --email and --dry-run are for adding Aphex to an existing app. Run them inside a SvelteKit app, without a project name.'
 		);
 	}
-	// Templates are tagged per stable release only, so a snapshot has none to fetch.
-	if (releaseTag !== 'latest' && !process.env.APHEX_TEMPLATE) {
+	// Templates are tagged per stable release only. A snapshot fetches them from the
+	// commit it was built from; one published before that was stamped has none to fetch.
+	if (releaseTag !== 'latest' && !templateCommit && !process.env.APHEX_TEMPLATE) {
 		throw new Error(
 			`create-aphex@${releaseTag} adds Aphex to an existing app or upgrades one, but can't start a new project. For that, run \`pnpm create aphex@latest\`.`
 		);
@@ -146,6 +148,8 @@ async function main() {
 			// in the project root from a refusal into an upload. Nothing about local
 			// development needs it gone.
 			packageJson.private = true;
+			// A template from the monorepo names its Aphex packages as `workspace:*`.
+			await pinWorkspaceDependencies(packageJson);
 			writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, '\t') + '\n');
 		}
 

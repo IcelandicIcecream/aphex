@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 
-const packageVersion = JSON.parse(
+const packageVersion: { version: string; aphexTemplateCommit?: string } = JSON.parse(
 	readFileSync(new URL('../package.json', import.meta.url), 'utf8')
-) as { version: string };
+);
 const templateTag = `create-aphex-v${packageVersion.version}`;
 
 /**
@@ -13,16 +13,34 @@ const templateTag = `create-aphex-v${packageVersion.version}`;
  */
 export const releaseTag = /^\d+\.\d+\.\d+-([a-z]+)/.exec(packageVersion.version)?.[1] ?? 'latest';
 
+/**
+ * The monorepo commit a snapshot was published from, stamped into package.json by the
+ * snapshot job. The template mirrors are tagged per stable release only, so a snapshot
+ * fetches its templates from that commit instead, and they match the packages it installs.
+ */
+export const templateCommit =
+	releaseTag === 'latest' ? undefined : packageVersion.aphexTemplateCommit;
+
+function templateSource(folder: string): string {
+	return templateCommit
+		? `github:IcelandicIcecream/aphex/templates/${folder}#${templateCommit}`
+		: `github:IcelandicIcecream/aphex-${folder}#${templateTag}`;
+}
+
+/** The docs for this release: a snapshot's features are only in the next docs. */
+export const docsUrl =
+	releaseTag === 'latest' ? 'https://docs.getaphex.com' : 'https://next-docs.getaphex.com';
+
 export const templates = {
 	base: {
 		label: 'Base',
 		description: 'Minimal starter for building your own content model',
-		source: `github:IcelandicIcecream/aphex-base#${templateTag}`
+		source: templateSource('base')
 	},
 	website: {
 		label: 'Website',
 		description: 'Page builder, blog, navigation, and SEO',
-		source: `github:IcelandicIcecream/aphex-website#${templateTag}`
+		source: templateSource('website')
 	}
 } as const;
 

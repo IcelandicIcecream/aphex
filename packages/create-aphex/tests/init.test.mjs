@@ -207,6 +207,7 @@ test('plan: a fresh sv app gets every file and the guide’s packages', () => {
 		'vite.config.ts': 'update',
 		'src/hooks.server.ts': 'create',
 		'src/app.d.ts': 'update',
+		'package.json': 'update',
 		'.env': 'create',
 		'.gitignore': 'update'
 	});
@@ -221,6 +222,36 @@ test('plan: a fresh sv app gets every file and the guide’s packages', () => {
 	assert.deepEqual(plan.devDependencies, ['tailwindcss', '@tailwindcss/vite']);
 	const env = plan.changes.find((change) => change.path === '.env');
 	assert.match(env.content, /AUTH_SECRET=secret/);
+});
+
+test('plan: adds a generate:types script, keeping the file’s indent, and never replaces one', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'aphex-init-'));
+	writeFileSync(
+		join(dir, 'package.json'),
+		JSON.stringify({ ...kit2, scripts: { dev: 'vite dev' } }, null, 2) + '\n'
+	);
+	writeFileSync(join(dir, 'vite.config.ts'), SV_VITE);
+	const change = buildPlan(detectApp(dir), defaults, 'secret').changes.find(
+		(c) => c.path === 'package.json'
+	);
+	assert.equal(change.action, 'update');
+	const pkg = JSON.parse(change.content);
+	assert.equal(pkg.scripts.dev, 'vite dev');
+	assert.match(
+		pkg.scripts['generate:types'],
+		/^aphex generate:types \.\/src\/lib\/schemaTypes\/index\.ts /
+	);
+	assert.match(change.content, /^\{\n  "name"/);
+	assert.ok(change.content.endsWith('}\n'));
+
+	const mine = fakeApp(
+		{ 'vite.config.ts': SV_VITE },
+		{ ...kit2, scripts: { 'generate:types': 'my own' } }
+	);
+	const kept = buildPlan(detectApp(mine), defaults, 'secret').changes.find(
+		(c) => c.path === 'package.json'
+	);
+	assert.equal(kept.action, 'keep');
 });
 
 test('plan: never overwrites a config or schemas the app already has', () => {

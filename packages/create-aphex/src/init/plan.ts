@@ -118,6 +118,7 @@ export function buildPlan(app: AppInfo, choices: InitChoices, secret: string): P
 			: { path: 'src/hooks.server.ts', action: 'create', content: hooksServer }
 	);
 	changes.push(patchOrCreate(app, 'src/app.d.ts', appDts, patchAppDts));
+	changes.push(generateTypesScript(app));
 
 	if (choices.database === 'postgres') {
 		const existing = read(app, 'drizzle.config.ts');
@@ -173,6 +174,26 @@ export function buildPlan(app: AppInfo, choices: InitChoices, secret: string): P
 		dependencies: packages.dependencies.filter((spec) => !app.installed.has(bare(spec))),
 		devDependencies: packages.devDependencies.filter((spec) => !app.installed.has(bare(spec)))
 	};
+}
+
+/** The command that writes `generated-types.ts` from the schemas, as the templates have it. */
+export const generateTypesCommand =
+	'aphex generate:types ./src/lib/schemaTypes/index.ts ./src/lib/generated-types.ts ./src/lib/aphex.client.ts';
+
+/** A `generate:types` script in package.json, so the app has the command the docs name. */
+function generateTypesScript(app: AppInfo): Change {
+	const path = 'package.json';
+	const source = read(app, path);
+	if (source === undefined) return { path, action: 'keep', reason: 'not found' };
+	const pkg: { scripts?: Record<string, string> } = JSON.parse(source);
+	if (pkg.scripts?.['generate:types'] !== undefined) {
+		return { path, action: 'keep', reason: 'already has a generate:types script' };
+	}
+	pkg.scripts = { ...pkg.scripts, 'generate:types': generateTypesCommand };
+	// Written back the way the file was: its indent, and its final newline.
+	const indent = /^([ \t]+)"/m.exec(source)?.[1] ?? '\t';
+	const ending = source.endsWith('\n') ? '\n' : '';
+	return { path, action: 'update', content: JSON.stringify(pkg, null, indent) + ending };
 }
 
 function fromPatchOrNew(

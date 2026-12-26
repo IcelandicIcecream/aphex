@@ -4,13 +4,13 @@ Create a new Aphex CMS project, or add Aphex to the SvelteKit app you already ha
 
 ## Add Aphex to an existing app
 
-Run it inside your SvelteKit 2 app, with no project name:
+Run it inside your SvelteKit app (Kit 2 or 3), with no project name:
 
 ```bash
 pnpm create aphex
 ```
 
-It asks which database, upload storage and email to use, shows every file it will create or change, and asks before writing anything. It creates the config, the admin route and a sample schema, adds `aphex()` (and Tailwind, if you don't have it) to `vite.config.ts`, puts Aphex first in your `handle`, adds Aphex's `locals` to `app.d.ts`, fills in `.env` with a generated secret, and installs the packages. It never overwrites a file you already have. When a file has a shape it can't edit safely, it prints the lines to add by hand.
+It asks which database, upload storage and email to use, shows every file it will create or change, and asks before writing anything. It creates the config, the admin route and a sample schema, adds `aphex()` (and Tailwind, if you don't have it) to `vite.config.ts`, puts Aphex first in your `handle`, adds Aphex's `locals` to `app.d.ts`, fills in `.env` with a generated secret, adds a `generate:types` script to `package.json`, and installs the packages. On SvelteKit 3 it writes `src/env.ts` and the `#lib` imports Kit 3 uses. It never overwrites a file you already have. When a file has a shape it can't edit safely, it prints the lines to add by hand.
 
 ```bash
 pnpm create aphex --dry-run                          # show the changes, make none
@@ -26,7 +26,7 @@ pnpm create aphex --db postgres --storage s3 --yes   # no questions
 | `--dry-run`    | Show the changes without making them                              |          |
 | `--no-install` | Write the files but don't install packages                        |          |
 
-With Postgres it also runs `drizzle-kit generate`, so commit the `drizzle` folder it creates. It stops without changing anything on SvelteKit 3, Tailwind 3, an app without TypeScript, or an app that already has `src/routes/admin`.
+With Postgres it also runs `drizzle-kit generate`, so commit the `drizzle` folder it creates. When SvelteKit, Vite, `vite-plugin-svelte` or Tailwind is too old, it shows the upgrade commands and offers to run them first. It stops without changing anything on an app without TypeScript, or one that already has `src/routes/admin`.
 
 ## Upgrade an older Aphex app
 
@@ -63,6 +63,14 @@ with a page builder, blog, forms and SEO.
 
 Official templates are pinned to the matching `create-aphex-vX.Y.Z` repository tag. A given CLI
 version therefore always scaffolds the same snapshot even after the template's `main` branch moves.
+
+### Prerelease builds (`@next`)
+
+`pnpm create aphex@next` is the experimental build. Adding Aphex to an app and upgrading one
+install the `@aphexcms/*` packages from the same `next` tag. The template mirrors are tagged for
+stable releases only, so a new project from `@next` downloads `templates/<name>` from the monorepo
+commit the snapshot was published from (stamped into `package.json` as `aphexTemplateCommit` by the
+release workflow), and pins its `workspace:*` packages to the `next` versions.
 
 ## Templates
 

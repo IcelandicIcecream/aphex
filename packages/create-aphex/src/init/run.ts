@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import pc from 'picocolors';
-import type { InitOptions } from '../options.js';
+import { docsUrl, type InitOptions } from '../options.js';
 import {
 	addCommand,
 	detectApp,
@@ -212,8 +212,10 @@ export async function runInit(cwd: string, options: InitOptions): Promise<void> 
 	}
 	if (choices.storage === 's3') nextSteps.push('Fill in the S3_ values in .env.');
 	if (choices.email === 'resend') nextSteps.push('Fill in RESEND_API_KEY and EMAIL_FROM in .env.');
+	const runScript = app.packageManager === 'npm' ? 'npm run' : app.packageManager;
 	nextSteps.push(
-		`${app.packageManager === 'npm' ? 'npm run' : app.packageManager} dev`,
+		`${runScript} dev`,
+		`${runScript} generate:types   ${pc.dim('# after changing a schema')}`,
 		'',
 		pc.dim('Then open http://localhost:5173/admin. The first account you'),
 		pc.dim('create owns the instance.')
@@ -250,6 +252,6 @@ export async function runInit(cwd: string, options: InitOptions): Promise<void> 
 			? pc.yellow(
 					`Almost there: ${manual.length} file${manual.length === 1 ? '' : 's'} need a line or two from you (above).`
 				)
-			: pc.green('Aphex is in. Going to production: https://docs.getaphex.com/add-to-existing-app')
+			: pc.green(`Aphex is in. Going to production: ${docsUrl}/add-to-existing-app`)
 	);
 }
